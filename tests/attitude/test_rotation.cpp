@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <limits>
+
 #include <cmath>
 
 #include <Eigen/Dense>
@@ -107,4 +109,40 @@ TEST(Rotation, SkewMatchesCrossProduct) {
     const Eigen::Vector3d v(0.3, 4.0, -1.1);
 
     EXPECT_TRUE((skew(u) * v).isApprox(u.cross(v), kTol));
+}
+
+TEST(Rotation, NonFiniteAxisThrows) {
+    const double nan =
+        std::numeric_limits<double>::quiet_NaN();
+    
+    const Eigen::Vector3d axis(nan, 0.0, 1.0);
+
+    EXPECT_THROW(
+        axisAngleToRotationMatrix(axis, 1.0),
+        std::invalid_argument
+    );
+
+}
+
+TEST(Rotation, NonFiniteAngleThrows) {
+    const double angle =
+        std::numeric_limits<double>::infinity();
+
+    const Eigen::Vector3d axis(0.0, 0.0, 1.0);
+
+    EXPECT_THROW(
+        axisAngleToRotationMatrix(axis, angle),
+        std::invalid_argument
+    );
+
+}
+
+TEST(Rotation, SmallAxisProducesSameRotation) {
+    const double angle = 0.9;
+    const Eigen::Matrix3d R1 = 
+        axisAngleToRotationMatrix(Eigen::Vector3d(0.0, 0.0, 1.0), angle);
+    const Eigen::Matrix3d R2 = 
+        axisAngleToRotationMatrix(Eigen::Vector3d(0.0, 0.0, 1e-11), angle);
+
+    EXPECT_TRUE(R1.isApprox(R2, kTol));
 }

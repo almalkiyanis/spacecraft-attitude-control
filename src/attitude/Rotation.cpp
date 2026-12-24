@@ -22,8 +22,15 @@ Eigen::Matrix3d skew(const Eigen::Vector3d& u) {
 }
 
 Eigen::Matrix3d axisAngleToRotationMatrix(const Eigen::Vector3d& axis, double angle) {
-    const double axisNorm = axis.norm();
-    if (axisNorm < kMinAxisNorm) {
+    if (!axis.allFinite() || !std::isfinite(angle)) {
+        throw std::invalid_argument(
+            "axisAngleToRotationMatrix: axis and angle must be a finite number");
+
+    }
+
+    const double axisNorm = axis.stableNorm();
+    
+    if (axisNorm == 0.0 || !std::isfinite(axisNorm)) {
         throw std::invalid_argument(
             "axisAngleToRotationMatrix: rotation axis must be non-zero.");
         

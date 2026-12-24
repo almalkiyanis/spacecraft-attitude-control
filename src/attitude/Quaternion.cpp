@@ -1,18 +1,12 @@
 #include "sac/attitude/Quaternion.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
 #include "sac/attitude/Rotation.hpp" // reuses skew() for toRtationMatrix()
 
 namespace sac::attitude {
-
-namespace {
-// Below this norm, a quaternion is treated numrically zero: no
-// direction/scale can be recovered form it, so normalized()/inverse()
-// cannot be defined. Mirrors kMinAxisNorm in Rotation.cpp.
-constexpr double kMinNorm = 1e-10;
-} // namespace
 
 // --- construction ------------------------------------------------------------------
 
@@ -25,12 +19,16 @@ Quaternion Quaternion::Identity() {
     return Quaternion(1.0, 0.0, 0.0, 0.0);
 }
 
-Quaternion Quaternion::fromAxisAngle(const Eigen::Vector3d& axis,
-                                     double angle) {
-    const double axisNorm = axis.norm();
-    if (axisNorm <= kMinNorm) {
+Quaternion Quaternion::fromAxisAngle(const Eigen::Vector3d& axis, double angle) {
+    if (!axis.allFinite() || !std::isfinite(angle)) {
         throw std::invalid_argument(
-            "Quaternion::fromAxisAngle(): rotation axis must be non-zero.");
+            "Quaternion::fromAxisAngle(): axis and angle need to be finite");
+    }
+
+    const double axisNorm = axis.stableNorm();
+    if (axisNorm == 0.0 || !std::isfinite(axisNorm)) {
+        throw std::invalid_argument(
+            "Quaternion::fromAxisAngle(): axis norm must be finite and non-zero.");
     }
 
     // Normalizing here (instead of requiring a pre-normalized unit vector)
@@ -73,11 +71,17 @@ bool Quaternion::isUnit(double tol) const {
 }
 
 Quaternion Quaternion::normalized() const {
-    const double n = norm();
-    if (n < kMinNorm) {
+     if (!q_.allFinite()) {
         throw std::invalid_argument(
-            "Quaternion::normalized(): quaternion has (numerically) zero"
-            "norm; cannot normalize.");
+            "Quaternion::normalized(): quaternion components must be finite numbers");
+    }
+
+    const double n = q_.stableNorm();
+
+    if (n == 0.0 || !std::isfinite(n)) {
+        throw std::invalid_argument(
+            "Quaternion::normalized(): quaternion has "
+            "zero or not-finite norm; cannot normalize.");
     } 
     return Quaternion(q_ / n);
 }
@@ -88,19 +92,37 @@ Quaternion Quaternion::conjugate() const {
 }
 
 Quaternion Quaternion::inverse() const {
-    // General formula: q^{-1} = q* / ||q||^2. For a unit quaternion this
+    
+    // General formula: q^{-1} = (1 / ||q||)(q* / ||q||). For a unit quaternion this
     // reduces to conjugate() (verified in tests), but the formula here
     // does not assume unit norm.
-    const double n2 = squaredNorm();
-    if (n2 < kMinNorm * kMinNorm) {
+    
+    if (!q_.allFinite()) {
         throw std::invalid_argument(
-            "Quaternion::inverse(): quaternion has (numerically) zero"
-            "norm; no inverse exists.");
+            "Quaternion::inverse(): quaternion components must be finite numbers");
     }
+
+    const double n = q_.stableNorm();
+
+    if (n == 0.0 || !std::isfinite(n)) {
+        throw std::invalid_argument(
+            "Quaternion::inverse(): quaternion has "
+            "zero or not-finite norm; cannot normalize.");
+    } 
+
     const Eigen::Vector4d conjCoeffs =
         conjugate().coeffs();
+    
+    const Eigen::Vector4d unitConj = conjCoeffs / n;
+    const Eigen::Vector4d result = unitConj / n;
 
-    return Quaternion(conjCoeffs / n2);    
+    if(!result.allFinite()) {
+        throw std::overflow_error(
+            "Quaternion::inverse(): Inverse is not finite.");
+    }
+
+
+    return Quaternion(result);    
 }
 
 Quaternion Quaternion::operator*(const Quaternion& other) const {
@@ -130,12 +152,115 @@ Eigen::Matrix3d Quaternion::toRotationMatrix() const {
         );
     }
 
-    const double q0Val = q0();
-    const Eigen::Vector3d qv = vec();
+    const Quaternion qUnit = normalized();
+
+    const double q0Val = qUnit.q0();
+    const Eigen::Vector3d qv = qUnit.vec();
     const Eigen::Matrix3d K = skew(qv);
 
     // R = I + 2*q0*[qv]_x + 2*[qv]_x^2 (docs/conventions.md).
     return Eigen::Matrix3d::Identity() + 2.0 * q0Val * K + 2.0 * (K * K);
+}
+
+AxisAngle Quaternion::toAxisAngle() const { 
+    if (!isUnit()) {
+        throw std::invalid_argument(
+            "Quaternion::toAxisAngle(): quaternion mus be unit norm");
+    }
+
+    // Canonicaliza to q0 >= 0 so the recovered angle lands in [0, pi]
+    // (q and -q represent the same rotation, so this loses nothing).
+    const bool needsFlip = q0() < 0.0;
+    const double q0Val = needsFlip ? -q0() : q0();
+    const Eigen::Vector3d qv = needsFlip ? -vec() : vec();
+
+    const double qvNorm =qv.stableNorm();
+    if (qvNorm == 0.0) {
+        // Identity case: the vector part is zero, so the axis
+        // is mathematically undefined. Convention: (1, 0 , 0), angle 0.
+        return AxisAngle{Eigen::Vector3d(1.0, 0.0, 0.0), 0.0};
+    }
+
+    // atan2 preserves accuracy for small rotation angles.
+    const double angle = 2.0 * std::atan2(qvNorm, q0Val);
+
+    // axis = qv / sin(angle/2), but ||qv|| already equals sin(angle/2)
+    // for a unit quaternion -- reusing it avoids an independent,
+    // inconsistently-rounded recomputation of the same quantity.
+    const Eigen::Vector3d axis = qv / qvNorm;
+
+    return AxisAngle{axis, angle};    
+}
+
+Quaternion Quaternion::fromRotationMatrix(
+    const Eigen::Matrix3d& R)
+{
+    constexpr double kTol = 1e-9;
+
+    // Validate that R belongs approximately to SO(3).
+    if (!R.allFinite() ||
+        !(R.transpose() * R).isApprox(
+            Eigen::Matrix3d::Identity(), kTol) ||
+        std::abs(R.determinant() - 1.0) > kTol)
+    {
+        throw std::invalid_argument(
+            "Quaternion::fromRotationMatrix(): "
+            "input matrix must belong to SO(3).");
+    }
+
+    // Squared quaternion components.
+    const double trace = R.trace();
+
+    Eigen::Vector4d squared;
+    squared << 1.0 + trace,
+               1.0 + 2.0 * R(0, 0) - trace,
+               1.0 + 2.0 * R(1, 1) - trace,
+               1.0 + 2.0 * R(2, 2) - trace;
+
+    squared *= 0.25;
+
+    // Select the largest squared component.
+    Eigen::Index dominant;
+    squared.maxCoeff(&dominant);
+
+    double q0, q1, q2, q3;
+
+    switch (dominant) {
+
+        case 0:
+            q0 = std::sqrt(squared(0));
+            q1 = (R(2, 1) - R(1, 2)) / (4.0 * q0);
+            q2 = (R(0, 2) - R(2, 0)) / (4.0 * q0);
+            q3 = (R(1, 0) - R(0, 1)) / (4.0 * q0);
+            break;
+
+        case 1:
+            q1 = std::sqrt(squared(1));
+            q0 = (R(2, 1) - R(1, 2)) / (4.0 * q1);
+            q2 = (R(0, 1) + R(1, 0)) / (4.0 * q1);
+            q3 = (R(0, 2) + R(2, 0)) / (4.0 * q1);
+            break;
+
+        case 2:
+            q2 = std::sqrt(squared(2));
+            q0 = (R(0, 2) - R(2, 0)) / (4.0 * q2);
+            q1 = (R(0, 1) + R(1, 0)) / (4.0 * q2);
+            q3 = (R(1, 2) + R(2, 1)) / (4.0 * q2);
+            break;
+
+        case 3:
+            q3 = std::sqrt(squared(3));
+            q0 = (R(1, 0) - R(0, 1)) / (4.0 * q3);
+            q1 = (R(0, 2) + R(2, 0)) / (4.0 * q3);
+            q2 = (R(1, 2) + R(2, 1)) / (4.0 * q3);
+            break;
+
+        default:
+            throw std::logic_error(
+                "Invalid dominant quaternion component.");
+    }
+
+    return Quaternion(q0, q1, q2, q3).normalized();
 }
 
 // --- comparison -------------------------------------------------------------------

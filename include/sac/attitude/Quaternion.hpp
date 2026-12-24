@@ -5,6 +5,14 @@
 namespace sac::attitude {
 
 
+// Output of Quaternion : toAxisAngle(): the canonical axis-angle pair for a
+// unit quaternion, with 0 <= angle <= pi (see toAxisAngle() for exactly
+// what "canonical" means and why that range is always achievable).
+struct AxisAngle {
+    Eigen::Vector3d axis;
+    double angle;
+};
+
 // Scalar first quaternion q = [q0, q1, q2, q3] = [q0, qv],
 // Hamilton convention, consistent with docs/conventions.md
 //
@@ -31,7 +39,7 @@ public:
     // Raw component constructor, scalar-first: q0 is the scalar part.
     Quaternion(double q0, double q1, double q2, double q3);
 
-    // From an Eigen::Vector4d qlready in [q0, q1, q2, q3] order.
+    // From an Eigen::Vector4d already in [q0, q1, q2, q3] order.
     explicit Quaternion(const Eigen::Vector4d& q);
 
     // The multiplicative identity: [1, 0, 0, 0] (zero rotation).
@@ -54,6 +62,9 @@ public:
     // q_BI from docs/conventions.md, which is the quaternion's conjugate.
     static Quaternion fromAxisAngle(const Eigen::Vector3d& axis,
                                      double angle);
+        
+    static Quaternion fromRotationMatrix(const Eigen::Matrix3d& R
+    );
 
     // --- accessors -------------------------------------------------------
 
@@ -116,6 +127,30 @@ public:
     // By construction, q and -q amways produce the exact same matrix
     // (the double-cover property): R is quadrate in q's coefficients.
     Eigen::Matrix3d toRotationMatrix() const;
+
+    // Converts this quaternion to a canonical (axis, angle) pair
+    // representing the same active rotation as toRotationMatrix(),
+    // inverting fromAxisAngle()'s formula:
+    //
+    //   q0 = cos(angle/2),  qv = axis * sin(angle/2)
+    //
+    // Requires isUnit(): throws std::invalid_argument if the quaternion is
+    // not (numerically) unit norm — same precondition as
+    // toRotationMatrix(), for the same reason.
+    //
+    // "Canonical" means two things, so that q and -q (which represent the
+    // exact same rotation) always produce the IDENTICAL AxisAngle:
+    //   1. 0 <= angle <= pi (internally uses -q if q0() < 0).
+    //   2. axis is recovered as qv.normalized(), not by recomputing
+    //      qv / sin(angle/2) independently: since q0^2 + ||qv||^2 = 1 and
+    //      angle/2 is in [0, pi/2], ||qv|| already equals sin(angle/2).
+    //
+    // Special case: if the vector part's norm is (numerically) zero, this
+    // is the identity rotation (axis is mathematically undefined there).
+    // By convention returns axis = (1, 0, 0), angle = 0. This is the ONLY
+    // degenerate case — angle == pi is well-conditioned (sin(pi/2) = 1)
+    // and needs no special handling.
+        AxisAngle toAxisAngle() const;
     
     // --- comparison ------------------------------------------------------
 

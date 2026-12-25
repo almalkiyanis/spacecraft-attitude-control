@@ -192,9 +192,7 @@ AxisAngle Quaternion::toAxisAngle() const {
     return AxisAngle{axis, angle};    
 }
 
-Quaternion Quaternion::fromRotationMatrix(
-    const Eigen::Matrix3d& R)
-{
+Quaternion Quaternion::fromRotationMatrix(const Eigen::Matrix3d& R) {
     constexpr double kTol = 1e-9;
 
     // Validate that R belongs approximately to SO(3).

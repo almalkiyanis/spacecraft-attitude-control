@@ -30,4 +30,22 @@ Eigen::Matrix3d axisAngleToRotationMatrix(
     double angle
 );
 
+struct EulerAngles {
+    double roll;
+    double pitch;
+    double yaw;
+};
+
+// Builds an active rotation matrix using the ZYX (3-2-1)
+// Euler-angle convention: R = Rz(yaw) * Ry(pitch) * Rx(roll).
+// All angles are expressed in radians.
+Eigen::Matrix3d eulerZYXToRotationMatrix(const EulerAngles& angles);
+
+// Extracts ZYX Euler angles from a valid rotation matrix.
+// Roll and yaw lie in [-pi, pi]; pitch lies in [-pi/2, pi/2].
+// At numerical gimbal lock, roll is set to zero and an
+// equivalent yaw is recovered.
+// Throws std::invalid_argument for matrices outside SO(3).
+EulerAngles rotationMatrixToEulerZYX(const Eigen::Matrix3d& R);
+
 } //namespace sac::attitude

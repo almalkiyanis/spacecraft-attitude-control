@@ -47,6 +47,38 @@ Eigen::Matrix3d axisAngleToRotationMatrix(const Eigen::Vector3d& axis, double an
 
 }
 
+Eigen::Matrix3d eulerZYXToRotationMatrix(const EulerAngles& angles) {
+    const Eigen::Matrix3d Rx = axisAngleToRotationMatrix(Eigen::Vector3d::UnitX(), angles.roll);
+    const Eigen::Matrix3d Ry = axisAngleToRotationMatrix(Eigen::Vector3d::UnitY(), angles.pitch);
+    const Eigen::Matrix3d Rz = axisAngleToRotationMatrix(Eigen::Vector3d::UnitZ(), angles.yaw);
+
+    return Rz * Ry * Rx;
+}
+
+EulerAngles rotationMatrixToEulerZYX(const Eigen::Matrix3d& R) {
+    constexpr double kTol = 1e-9;
+    constexpr double kGimbalLockTol = 1e-12;
+    // Validate that R belongs approximately to SO(3).
+    if (!R.allFinite() ||
+        !(R.transpose() * R).isApprox(Eigen::Matrix3d::Identity(), kTol) ||
+        std::abs(R.determinant() - 1.0) > kTol) {
+        throw std::invalid_argument(
+            "rotationMatrixToEulerZYX: input matrix must belong to SO(3).");
+    }
+
+    const double cosPitch =  std::hypot(R(0,0), R(1,0));
+    const double pitch = std::atan2(-R(2,0), cosPitch);
+    
+    if (cosPitch < kGimbalLockTol) {
+        const double yaw = std::atan2(-R(0,1), R(1,1));
+
+        return EulerAngles {0.0, pitch, yaw};
+    }
+    const double roll = std::atan2(R(2,1), R(2,2));
+    const double yaw = std::atan2(R(1,0), R(0,0));
+
+    return EulerAngles {roll, pitch, yaw};
+}
 } // namespace sac::attitude
 
 

@@ -1,14 +1,13 @@
-#include "sac/attitude/Quaternion.hpp"
-#include "sac/attitude/Rotation.hpp" // reuses skew() for toRtationMatrix()
-
-
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
+#include <stdexcept>
 
 #include <Eigen/Dense>
 
-#include <limits>
+#include "sac/attitude/Quaternion.hpp"
+#include "sac/attitude/Rotation.hpp"
 
 using sac::attitude::AxisAngle;
 using sac::attitude::axisAngleToRotationMatrix;
@@ -16,9 +15,10 @@ using sac::attitude::Quaternion;
 
 namespace {
 constexpr double kTol = 1e-9;
+const double kPi = std::acos(-1.0);
 }
 
-// --- construction / accessors -----------------------------------------------------
+// --- Construction and accessors ----------------------------------------------
 
 TEST(Quaternion, ComponentsRoundTrip) {
     const Quaternion q(1.0, 2.0, -3.0, 0.5);
@@ -43,7 +43,7 @@ TEST(Quaternion, VectorConstructorMatchesComponentConstructor) {
     EXPECT_TRUE(fromVec.isApprox(fromComponents, kTol));
 }
 
-// --- Identity ---------------------------------------------------------------------
+// --- Identity ----------------------------------------------------------------
 
 TEST(Quaternion, IdentityIsOneZeroZeroZero) {
     const Quaternion id = Quaternion::Identity();
@@ -59,14 +59,14 @@ TEST(Quaternion, IdentityIsUnit) {
 }
 
 TEST(Quaternion, IdentityIsLeftAndRightMultiplicativeIdentity) {
-    const Quaternion q(0.4, -0.1, 0.2, 0.3);  // arbitary, not necessarily unit
+    const Quaternion q(0.4, -0.1, 0.2, 0.3);  // arbitrary, not necessarily unit
     const Quaternion id = Quaternion::Identity();
 
     EXPECT_TRUE((id * q).isApprox(q, kTol));
     EXPECT_TRUE((q * id).isApprox(q, kTol));
 }
 
-// --- norm / squaredNorm / isUnit ------------------------------------------------
+// --- Norm and unit quaternion validation -------------------------------------
 
 TEST(Quaternion, SquaredNormMatchesNormSquared) {
     const Quaternion q(1.0, 2.0, -1.0, 0.5);
@@ -88,7 +88,6 @@ TEST(Quaternion, NormOfUnitQuaternionIsOne) {
 
     EXPECT_NEAR(q.norm(), 1.0, kTol);
     EXPECT_TRUE(q.isUnit());
-                        
 }
 
 TEST(Quaternion, NonUnitQuaternionIsNotUnit) {
@@ -96,43 +95,7 @@ TEST(Quaternion, NonUnitQuaternionIsNotUnit) {
     EXPECT_FALSE(q.isUnit());
 }
 
-TEST(Quaternion, NonFiniteAxisThrows) {
-    const double nan =
-        std::numeric_limits<double>::quiet_NaN();
-    
-    const Eigen::Vector3d axis(nan, 0.0, 1.0);
-
-    EXPECT_THROW(
-        Quaternion::fromAxisAngle(axis, 1.0),
-        std::invalid_argument
-    );
-
-}
-
-TEST(Quaternion, NonFiniteAngleThrows) {
-    const double angle =
-        std::numeric_limits<double>::infinity();
-
-    const Eigen::Vector3d axis(0.0, 0.0, 1.0);
-
-    EXPECT_THROW(
-        Quaternion::fromAxisAngle(axis, angle),
-        std::invalid_argument
-    );
-
-}
-
-TEST(Quaternion, SmallAxisProducesSameRotation) {
-    const double angle = 0.9;
-    const Quaternion R1 = 
-        Quaternion::fromAxisAngle(Eigen::Vector3d(0.0, 0.0, 1.0), angle);
-    const Quaternion R2 = 
-        Quaternion::fromAxisAngle(Eigen::Vector3d(0.0, 0.0, 1e-11), angle);
-
-    EXPECT_TRUE(R1.isApprox(R2, kTol));
-}
-
-// --- normalized() -----------------------------------------------------------------
+// --- Normalization -----------------------------------------------------------
 
 TEST(Quaternion, NormalizedHasUnitNorm) {
     const Quaternion q(2.0, 0.0, 0.0, 0.0);
@@ -150,27 +113,25 @@ TEST(Quaternion, NormalizedZeroThrows) {
 TEST(Quaternion, NormalizedNaNThrows) {
     const double nan =
         std::numeric_limits<double>::quiet_NaN();
-    
+
     const Quaternion q(1, nan, 0.0, 0.0);
 
     EXPECT_THROW(
         q.normalized(),
         std::invalid_argument
     );
-
 }
 
 TEST(Quaternion, NormalizedInfinityThrows) {
     const double inf =
         std::numeric_limits<double>::infinity();
-    
+
     const Quaternion q(inf, 0.0, 0.0, 0.0);
 
     EXPECT_THROW(
         q.normalized(),
         std::invalid_argument
     );
-
 }
 
 TEST(Quaternion, NormalizedSmallQuaternion) {
@@ -180,7 +141,7 @@ TEST(Quaternion, NormalizedSmallQuaternion) {
         Quaternion::Identity(), kTol));
 }
 
-// --- conjugate() -----------------------------------------------------------------
+// --- Conjugate ---------------------------------------------------------------
 
 TEST(Quaternion, ConjugateNegatesVectorPartOnly) {
     const Quaternion q(1.0, 2.0, -3.0, 0.5);
@@ -200,13 +161,13 @@ TEST(Quaternion, ConjugateOfNonUnitQuaternionIsDefined) {
     EXPECT_TRUE(c.isApprox(Quaternion(2.0, -4.0, 0.0, 0.0)));
 }
 
-// --- inverse(): general formula q* / ||q||^2 -------------------------------------
+// --- Inverse -----------------------------------------------------------------
 
 TEST(Quaternion, InverseOfUnitQuaternionEqualsConjugate) {
     const double theta = 1.1;
     Eigen::Vector3d axis(0.3, 0.6, -0.1);
     axis.normalize();
-    const Quaternion q(std::cos(theta / 2.0 ),
+    const Quaternion q(std::cos(theta / 2.0),
                         std::sin(theta / 2.0) * axis.x(),
                         std::sin(theta / 2.0) * axis.y(),
                         std::sin(theta / 2.0) * axis.z());
@@ -275,32 +236,32 @@ TEST(Quaternion, InverseWorksForNonUNitQuaternion) {
 TEST(Quaternion, QTimesInverseIsIdentity_UnitCase) {
     // q (x) q^{-1} = 1, explicitly for a unit quaternion too (the case
     // that will matter most once this feeds attitude/control code).
-    const double theta = M_PI / 3.0;
+    const double theta = kPi / 3.0;
     Eigen::Vector3d axis(0.0, 0.0, 1.0);
     const Quaternion q(std::cos(theta / 2.0), 0.0, 0.0,
                         std::sin(theta / 2.0) * axis.z());
- 
+
     const Quaternion result = q * q.inverse();
     EXPECT_TRUE(result.isApprox(Quaternion::Identity(), kTol));
 }
- 
+
 TEST(Quaternion, InverseOfZeroThrows) {
     const Quaternion zero(0.0, 0.0, 0.0, 0.0);
     EXPECT_THROW(zero.inverse(), std::invalid_argument);
 }
- 
-// --- Hamilton product (operator*) ----------------------------------------
- 
+
+// --- Hamilton product --------------------------------------------------------
+
 TEST(Quaternion, ProductIsNotCommutativeInGeneral) {
     const Quaternion a(0.1, 0.2, 0.3, 0.4);
     const Quaternion b(0.5, -0.1, 0.2, 0.05);
- 
+
     const Quaternion ab = a * b;
     const Quaternion ba = b * a;
- 
+
     EXPECT_FALSE(ab.isApprox(ba, kTol));
 }
- 
+
 TEST(Quaternion, ProductMatchesHandComputedExample) {
     // Cross-check against an independently computed Hamilton product
     // (verified numerically before writing this test), to catch sign or
@@ -309,10 +270,10 @@ TEST(Quaternion, ProductMatchesHandComputedExample) {
     // convention.
     const Quaternion a(0.1, 0.2, 0.3, 0.4);
     const Quaternion b(0.5, -0.1, 0.2, 0.05);
- 
+
     const Quaternion expectedAB(-0.01, 0.025, 0.12, 0.275);
     const Quaternion expectedBA(-0.01, 0.155, 0.22, 0.135);
- 
+
     EXPECT_TRUE((a * b).isApprox(expectedAB, 1e-6));
     EXPECT_TRUE((b * a).isApprox(expectedBA, 1e-6));
 }
@@ -326,37 +287,33 @@ TEST(Quaternion, QuaternionCompositionMatchesMatrixComposition) {
 
     EXPECT_TRUE(R1.isApprox(R2, kTol));
 }
- 
-// --- isApprox(): raw coefficient comparison, NOT double-cover-aware -------
- 
+
+// --- Coefficient comparison --------------------------------------------------
+
 TEST(Quaternion, IsApproxTrueForEqualCoefficients) {
     const Quaternion a(1.0, 2.0, 3.0, 4.0);
     const Quaternion b(1.0, 2.0, 3.0, 4.0);
- 
+
     EXPECT_TRUE(a.isApprox(b, kTol));
 }
- 
+
 TEST(Quaternion, IsApproxFalseForDifferentCoefficients) {
     const Quaternion a(1.0, 0.0, 0.0, 0.0);
     const Quaternion b(0.9, 0.1, 0.0, 0.0);
- 
+
     EXPECT_FALSE(a.isApprox(b, kTol));
 }
- 
+
 TEST(Quaternion, IsApproxDoesNotTreatQAndMinusQAsEqual) {
-    // Deliberately documents current, intended behavior: isApprox() is a
-    // raw coefficient comparison. q and -q represent the same rotation
-    // (double cover), but that is a DIFFERENT question, answered later by
-    // a dedicated representsSameRotation()-style comparison once
-    // quaternion -> DCM conversion exists. This test protects against
-    // someone "fixing" isApprox() to silently special-case the sign.
+    // isApprox() compares raw coefficients, not equivalent rotations.
+    // Use representsSameRotation() for unit-quaternion attitude comparisons.
     const Quaternion q(0.6, 0.2, -0.3, 0.7);
     const Quaternion negQ(-0.6, -0.2, 0.3, -0.7);
- 
+
     EXPECT_FALSE(q.isApprox(negQ, kTol));
 }
 
-// --- RepresentsSameRotation() ----------------------------------------------
+// --- Rotation equivalence ----------------------------------------------------
 
 TEST(Quaternion, SameQuaternionRepresentsSameRotation) {
     const Quaternion q(1.0, 0.0, 0.0, 0.0);
@@ -384,11 +341,13 @@ TEST(Quaternion, NonUnitQuaternionComparisonThrows) {
 
     EXPECT_THROW(
         q1.representsSameRotation(q2, kTol),
-        std::invalid_argument);
+        std::invalid_argument
+    );
 
-        EXPECT_THROW(
+    EXPECT_THROW(
         q2.representsSameRotation(q1, kTol),
-        std::invalid_argument);
+        std::invalid_argument
+    );
 }
 
 TEST(Quaternion, InvalidRotationToleranceThrows) {
@@ -399,62 +358,89 @@ TEST(Quaternion, InvalidRotationToleranceThrows) {
 
     EXPECT_THROW(
         q.representsSameRotation(q, nan),
-        std::invalid_argument);
+        std::invalid_argument
+    );
 
     EXPECT_THROW(
         q.representsSameRotation(q, inf),
-        std::invalid_argument);
+        std::invalid_argument
+    );
 
     EXPECT_THROW(
         q.representsSameRotation(q, -kTol),
-        std::invalid_argument);
+        std::invalid_argument
+    );
 }
 
-TEST(Quaternion, QuaternionRotationMatrixRoundTrip) {
-    const Quaternion q1 = Quaternion::fromAxisAngle(Eigen::Vector3d(1.0, 2.0, 3.0), 4.5);
-    
-    const Eigen::Matrix3d R = q1.toRotationMatrix();
-
-    const Quaternion q2 = Quaternion::fromRotationMatrix(R);
-
-    EXPECT_TRUE(q1.representsSameRotation(q2, kTol));
-}
- 
-
-// --- fromAxisAngle() -------------------------------------------------------
+// --- Axis-angle to quaternion ------------------------------------------------
 
 TEST(Quaternion, FromAxisAngleIsAlwaysUnitNorm) {
     // True for any finite angle, since q0 = cos(angle / 2), qv=u*sin(angle/2)
     // with ||u|| = 1 gives cos^2 + sin^2 = 1 regardless of the angle's value.
-    for (double angle : {0.0, 2.0 * M_PI, -3.5, 10.0}) {
-        const Quaternion q = 
+    for (double angle : {0.0, 2.0 * kPi, -3.5, 10.0}) {
+        const Quaternion q =
             Quaternion::fromAxisAngle(Eigen::Vector3d(1.0, 2.0, 3.0), angle);
-        EXPECT_NEAR(q.norm(), 1.0, kTol) << "angle = " << angle;  
+        EXPECT_NEAR(q.norm(), 1.0, kTol) << "angle = " << angle;
     }
 }
- 
+
 TEST(Quaternion, FromAxisAngleDoesNotRequirePreNormalizedAxis) {
     const double angle = 0.9;
     const Quaternion q1 =
         Quaternion::fromAxisAngle(Eigen::Vector3d(0.0, 0.0, 2.0), angle);
     const Quaternion q2 =
         Quaternion::fromAxisAngle(Eigen::Vector3d(0.0, 0.0, 0.5), angle);
- 
+
     EXPECT_TRUE(q1.isApprox(q2, kTol));
 }
- 
+
 TEST(Quaternion, FromAxisAngleZeroAxisThrows) {
     EXPECT_THROW(
         Quaternion::fromAxisAngle(Eigen::Vector3d::Zero(), 1.0),
-        std::invalid_argument);
+        std::invalid_argument
+    );
 }
 
-// --- toRotationMatrix() ----------------------------------------------------
- 
+TEST(Quaternion, NonFiniteAxisThrows) {
+    const double nan =
+        std::numeric_limits<double>::quiet_NaN();
+
+    const Eigen::Vector3d axis(nan, 0.0, 1.0);
+
+    EXPECT_THROW(
+        Quaternion::fromAxisAngle(axis, 1.0),
+        std::invalid_argument
+    );
+}
+
+TEST(Quaternion, NonFiniteAngleThrows) {
+    const double angle =
+        std::numeric_limits<double>::infinity();
+
+    const Eigen::Vector3d axis(0.0, 0.0, 1.0);
+
+    EXPECT_THROW(
+        Quaternion::fromAxisAngle(axis, angle),
+        std::invalid_argument
+    );
+}
+
+TEST(Quaternion, SmallAxisProducesSameRotation) {
+    const double angle = 0.9;
+    const Quaternion R1 =
+        Quaternion::fromAxisAngle(Eigen::Vector3d(0.0, 0.0, 1.0), angle);
+    const Quaternion R2 =
+        Quaternion::fromAxisAngle(Eigen::Vector3d(0.0, 0.0, 1e-11), angle);
+
+    EXPECT_TRUE(R1.isApprox(R2, kTol));
+}
+
+// --- Quaternion to rotation matrix -------------------------------------------
+
 TEST(Quaternion, ToRotationMatrixOnNonUnitThrows) {
     const Quaternion q(1.0, 1.0, 0.0, 0.0); // norm = sqrt(2)
     ASSERT_FALSE(q.isUnit());
- 
+
     EXPECT_THROW(q.toRotationMatrix(), std::invalid_argument);
 }
 
@@ -466,88 +452,81 @@ TEST(Quaternion, NearUnitQuaternionProducesValidRotation) {
     const Eigen::Matrix3d R = q.toRotationMatrix();
 
     EXPECT_TRUE(
-        (R.transpose() *  R).isApprox(
+        (R.transpose() * R).isApprox(
             Eigen::Matrix3d::Identity(), kTol)
     );
 
     EXPECT_NEAR(R.determinant(), 1.0, kTol);
 }
- 
-// --- cross-check: Quaternion path vs. direct Rodrigues path ---------------
-//
-// The point of these tests: fromAxisAngle(...).toRotationMatrix() and
-// axisAngleToRotationMatrix(...) are two independently-implemented routes to the same
-// rotation matrix (one via quaternion sandwich product, one via Rodrigues'
-// formula directly). Agreement between them is a much stronger check than
-// either module's own internal tests, because a bug shared by both
-// implementations wouldn't be caught by either alone -- these two were
-// derived and coded independently, so the comparison is meaningful.
- 
+
+// --- Cross-validation against Rodrigues --------------------------------------
+// Compare the quaternion route with Rodrigues' formula.
+
 TEST(QuaternionRotationMatrixCrossCheck, Identity) {
     const Eigen::Vector3d axis(0.4, -1.1, 2.0); // direction irrelevant at angle 0
     const double angle = 0.0;
- 
+
     const Eigen::Matrix3d viaQuaternion =
         Quaternion::fromAxisAngle(axis, angle).toRotationMatrix();
     const Eigen::Matrix3d viaRodrigues = axisAngleToRotationMatrix(axis, angle);
- 
+
     EXPECT_TRUE(viaQuaternion.isApprox(viaRodrigues, kTol));
     EXPECT_TRUE(viaQuaternion.isApprox(Eigen::Matrix3d::Identity(), kTol));
 }
- 
+
 TEST(QuaternionRotationMatrixCrossCheck, NinetyDegAboutX) {
     const Eigen::Vector3d axis(1.0, 0.0, 0.0);
-    const double angle = M_PI / 2.0;
- 
+    const double angle = kPi / 2.0;
+
     const Eigen::Matrix3d viaQuaternion =
         Quaternion::fromAxisAngle(axis, angle).toRotationMatrix();
     const Eigen::Matrix3d viaRodrigues = axisAngleToRotationMatrix(axis, angle);
- 
+
     EXPECT_TRUE(viaQuaternion.isApprox(viaRodrigues, kTol));
 }
- 
+
 TEST(QuaternionRotationMatrixCrossCheck, NinetyDegAboutZ) {
     const Eigen::Vector3d axis(0.0, 0.0, 1.0);
-    const double angle = M_PI / 2.0;
- 
+    const double angle = kPi / 2.0;
+
     const Eigen::Matrix3d viaQuaternion =
         Quaternion::fromAxisAngle(axis, angle).toRotationMatrix();
     const Eigen::Matrix3d viaRodrigues = axisAngleToRotationMatrix(axis, angle);
- 
+
     EXPECT_TRUE(viaQuaternion.isApprox(viaRodrigues, kTol));
 }
- 
+
 TEST(QuaternionRotationMatrixCrossCheck, ArbitraryNormalizedAxis) {
     Eigen::Vector3d axis(0.3, -0.6, 0.74);
     axis.normalize();
     const double angle = 1.234;
- 
+
     const Eigen::Matrix3d viaQuaternion =
         Quaternion::fromAxisAngle(axis, angle).toRotationMatrix();
     const Eigen::Matrix3d viaRodrigues = axisAngleToRotationMatrix(axis, angle);
- 
+
     EXPECT_TRUE(viaQuaternion.isApprox(viaRodrigues, kTol));
 }
- 
+
 TEST(QuaternionRotationMatrixCrossCheck, QAndNegQGiveExactlySameRotationMatrix) {
     const Eigen::Vector3d axis(0.2, 0.5, 0.8);
     const double angle = 0.77;
- 
+
     const Quaternion q = Quaternion::fromAxisAngle(axis, angle);
     const Quaternion negQ(-q.q0(), -q.q1(), -q.q2(), -q.q3());
- 
+
     // Sanity: negQ is a different set of coefficients...
     EXPECT_FALSE(q.isApprox(negQ, kTol));
     // ...but represents the exact same rotation (double cover).
     EXPECT_TRUE(q.toRotationMatrix().isApprox(negQ.toRotationMatrix(), kTol));
- 
+
     // And both still agree with the independent Rodrigues computation.
     const Eigen::Matrix3d viaRodrigues = axisAngleToRotationMatrix(axis, angle);
     EXPECT_TRUE(q.toRotationMatrix().isApprox(viaRodrigues, kTol));
     EXPECT_TRUE(negQ.toRotationMatrix().isApprox(viaRodrigues, kTol));
 }
 
-// --- toAxisAngle() -----------------------------------------------------
+// --- Quaternion to axis-angle ------------------------------------------------
 
 TEST(Quaternion, ToAxisAngleOnNonUnitThrows) {
     const Quaternion q(1.0, 1.0, 0.0, 0.0); // norm = sqrt(2)
@@ -566,12 +545,12 @@ TEST(Quaternion, ToAxisAngleIdentity) {
 TEST(Quaternion, ToAxisAngleIdentityAngleIsCanonicalRange) {
     const AxisAngle result = Quaternion::Identity().toAxisAngle();
     EXPECT_GE(result.angle, 0.0);
-    EXPECT_LE(result.angle, M_PI);
+    EXPECT_LE(result.angle, kPi);
 }
 
 TEST(Quaternion, ToAxisAngleNinetyDegAboutX) {
     const Eigen::Vector3d axisIn(1.0, 0.0, 0.0);
-    const double angleIn = M_PI / 2.0;
+    const double angleIn = kPi / 2.0;
 
     const AxisAngle result =
         Quaternion::fromAxisAngle(axisIn, angleIn).toAxisAngle();
@@ -582,7 +561,7 @@ TEST(Quaternion, ToAxisAngleNinetyDegAboutX) {
 
 TEST(Quaternion, ToAxisAngleNinetyDegAboutZ) {
     const Eigen::Vector3d axisIn(0.0, 0.0, 1.0);
-    const double angleIn = M_PI / 2.0;
+    const double angleIn = kPi / 2.0;
 
     const AxisAngle result =
         Quaternion::fromAxisAngle(axisIn, angleIn).toAxisAngle();
@@ -602,7 +581,7 @@ TEST(Quaternion, ToAxisAngleArbitraryAxis) {
     EXPECT_NEAR(result.angle, angleIn, kTol);
     EXPECT_TRUE(result.axis.isApprox(axisIn, kTol));
     EXPECT_GE(result.angle, 0.0);
-    EXPECT_LE(result.angle, M_PI);
+    EXPECT_LE(result.angle, kPi);
 }
 
 TEST(Quaternion, ToAxisAngleQAndNegQGiveIdenticalCanonicalResult) {
@@ -616,19 +595,16 @@ TEST(Quaternion, ToAxisAngleQAndNegQGiveIdenticalCanonicalResult) {
     const AxisAngle fromQ = q.toAxisAngle();
     const AxisAngle fromNegQ = negQ.toAxisAngle();
 
-    // ...but IDENTICAL canonical axis-angle (not just "same rotation up to
-    // sign flip" -- the whole point of canonicalization is that there is
-    // no sign ambiguity left to compare away).
+    // For this non-singular angle, both signs yield the same axis-angle pair.
     EXPECT_NEAR(fromQ.angle, fromNegQ.angle, kTol);
     EXPECT_TRUE(fromQ.axis.isApprox(fromNegQ.axis, kTol));
 }
 
 TEST(Quaternion, ToAxisAngleNearPiIsWellConditioned) {
-    // angle close to pi is NOT a degenerate case for this formula (unlike
-    // angle close to 0): sin(angle/2) is close to sin(pi/2) = 1 there, so
-    // the axis recovery (qv.normalized()) stays well-conditioned.
+    // Near pi, sin(angle/2) is close to one, so axis recovery is
+    // well-conditioned even though the axis sign is ambiguous at pi.
     const Eigen::Vector3d axisIn(0.2, 0.4, 0.9);
-    const double angleIn = M_PI - 1e-7;
+    const double angleIn = kPi - 1e-7;
 
     const AxisAngle result =
         Quaternion::fromAxisAngle(axisIn, angleIn).toAxisAngle();
@@ -640,10 +616,7 @@ TEST(Quaternion, ToAxisAngleNearPiIsWellConditioned) {
 }
 
 TEST(Quaternion, ToAxisAngleRoundTripMatchesRotationMatrix) {
-    // Full loop requested: (axis, angle) -> q -> (axis, angle) -> q' and
-    // confirm q and q' represent the same rotation (compared via
-    // toRotationMatrix(), since raw coefficients aren't meant to be
-    // compared directly -- see isApprox()'s doc comment).
+    // Compare rotations rather than raw quaternion coefficients.
     Eigen::Vector3d axisIn(-0.4, 0.1, 0.9);
     axisIn.normalize();
     const double angleIn = 2.0;
@@ -674,8 +647,7 @@ TEST(Quaternion, ToAxisAnglePreservesSmallAngle) {
     EXPECT_TRUE(result.axis.isApprox(axis, kTol));
 }
 
-
-// --- FromRotationMatrix() -----------------------------------------------------
+// --- Rotation matrix to quaternion -------------------------------------------
 
 TEST(Quaternion, FromRotationMatrixIdentity) {
     const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
@@ -692,7 +664,7 @@ TEST(Quaternion, FromRotationMatrixRoundTrip) {
 
     ASSERT_TRUE(q.isUnit(kTol));
 
-    const Eigen::Matrix3d R2 = q.toRotationMatrix(); 
+    const Eigen::Matrix3d R2 = q.toRotationMatrix();
 
     EXPECT_TRUE(R2.isApprox(R1, kTol));
 }
@@ -726,7 +698,7 @@ TEST(Quaternion, FromNonOrthogonalMatrixThrows) {
     );
 }
 
-TEST(Quaternion, FromReflectionlMatrixThrows) {
+TEST(Quaternion, FromReflectionMatrixThrows) {
     Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
     R(0, 0) = -1.0;
 
@@ -739,7 +711,7 @@ TEST(Quaternion, FromReflectionlMatrixThrows) {
 TEST(Quaternion, FromNonFiniteMatrixThrows) {
     Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    const double inf = std::numeric_limits<double>::infinity();   
+    const double inf = std::numeric_limits<double>::infinity();
     R(0, 0) = nan;
 
     EXPECT_THROW(
@@ -753,5 +725,14 @@ TEST(Quaternion, FromNonFiniteMatrixThrows) {
         Quaternion::fromRotationMatrix(R),
         std::invalid_argument
     );
-    
+}
+
+TEST(Quaternion, QuaternionRotationMatrixRoundTrip) {
+    const Quaternion q1 = Quaternion::fromAxisAngle(Eigen::Vector3d(1.0, 2.0, 3.0), 4.5);
+
+    const Eigen::Matrix3d R = q1.toRotationMatrix();
+
+    const Quaternion q2 = Quaternion::fromRotationMatrix(R);
+
+    EXPECT_TRUE(q1.representsSameRotation(q2, kTol));
 }

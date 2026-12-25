@@ -203,7 +203,7 @@ Build/test status:
 
 ## Milestone 3 - Attitude representation conversions
 
-**Status: NEXT**
+**Status: IN PROGRESS**
 
 Goal:
 
@@ -223,9 +223,10 @@ Connect the mathematical attitude representations already implemented and prove 
 Quaternion-related:
 
 - [x] Quaternion --> active rotation matrix
-- [ ] Active rotation matrix --> quaternion
+- [x] Active rotation matrix --> quaternion
 - [x] Axis-angle --> quaternion
-- [ ] Quaternion --> axis-angle
+- [x] Quaternion --> axis-angle
+- [x] Rotation-equivalence helper: `representsSameRotation()`
 
 Frame/attitude interpretation:
 
@@ -242,12 +243,15 @@ Euler angles:
 ### Required validation
 
 - [ ] `q --> R --> q` round trip
-- [ ] `R --> q --> R` round trip
-- [ ] `q` and `-q` produce the same rotation matrix
-- [ ] Axis-angle and quaternion produce the same rotation matrix
-- [ ] Known 90 degree rotations around principal axes
+- [x] `R --> q --> R` round trip
+- [x] Rotation-matrix conversion near pi about all principal axes
+- [x] Reject non-orthogonal matrices, reflections and non-finite inputs
+- [ ] Double-cover-aware comparison tests committed to the repository
+- [x] `q` and `-q` produce the same rotation matrix
+- [x] Axis-angle and quaternion produce the same rotation matrix
+- [x] Known 90 degree rotations around principal axes
 - [ ] Composition through quaternions matches composition through matrices
-- [ ] Rotation matrices remain in SO(3)
+- [x] Rotation matrices remain in SO(3)
 - [ ] Euler-angle conversion reproduces known cases
 - [ ] Gimbal-lock behavior is explicitly documented
 
@@ -257,11 +261,7 @@ Quaternion coefficient equality and attitude equality are different concepts.
 
 `isApprox()` compares quaternion coefficients only.
 
-A future attitude-level comparison should account for:
-
-`q ~ -q`
-
-because both represent the same physical rotation.
+`representsSameRotation()` implements a double-cover-aware comparison of unit quaternions, using the smaller of the distances between their normalized coefficient vectors and their negatives. Its tolerance is a coefficient-space distance, not an angle in radians.
 
 ---
 
@@ -442,16 +442,10 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Implement and validate the first attitude-representation conversions.
+Complete the remaining attitude-representation validation and move to Euler angles.
 
-1. Quaternion --> active rotation matrix
-2. Axis-angle --> quaternion
-3. Verify both produce the same rotation
-4. Quaternion --> axis-angle
-5. Rotation matrix --> quaternion
-6. Add double-cover-aware rotation-equivalence tests
-7. Only then move to Euler-angle conversion
-
-Do not start attitude dynamics yet.
-
-The current priority is to make all attitude representations mathematically consistent with one another and with `docs/conventions.md`.
+1. Commit the rotation-equivalence and quaternion round-trip tests.
+2. Verify quaternion/matrix composition consistency.
+3. Choose and document an Euler-angle sequence.
+4. Implement and test Euler-angle conversions, including the gimbal-lock convention.
+5. Move to attitude kinematics once Milestone 3 is complete.

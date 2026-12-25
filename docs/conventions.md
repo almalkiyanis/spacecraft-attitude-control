@@ -160,6 +160,57 @@ This is the same sandwich-product map used everywhere else in this project (comp
 
 Sign and multiplication side were checked numerically (finite-difference R(q(t)) against Ṙ_BI = -[ω_B]_x R_BI) rather than assumed — a plain Ṙ = ...  sign is easy to get backwards from memory, and this is exactly the kind of thing that should be verified once, in writing, before any code depends on it. Left-multiplying q_BI by ω_B_quat (rather than right-multiplying) is the form consistent with ω_B being resolved in the body frame under this project's R_BI convention; this was also verified numerically, since right vs. left multiplication cannot be told apart when testing only from the identity attitude (both give the same answer there).
 
+### Kinematic derivatives and the unit-quaternion constraint
+
+`rotationMatrixDerivative(R_BI, omega_B)` returns the matrix derivative, not a rotation matrix. It requires a finite input matrix numerically in SO(3) and finite body-rate components.
+
+`Quaternion::derivative(omega_B)` requires a unit attitude quaternion and finite body-rate components. It returns a general quaternion (the four-component time derivative), not an attitude. Its result must not be normalized or passed to `toRotationMatrix()`.
+
+Differentiating the unit constraint gives
+
+    q^T q = 1
+    d(q^T q)/dt = 2 q^T q_dot = 0
+
+Thus q_dot is tangent to S^3, rather than itself lying on S^3. By multiplicativity of the Hamilton-product norm,
+
+    ||q_dot|| = (1/2) ||omega_B||
+
+for a unit attitude quaternion. At zero rate, q_dot is the zero quaternion, while q remains unchanged. These properties and the DCM/quaternion kinematics agreement are covered by unit tests, including centered finite differences at non-identity attitudes.
+
+A forward Euler step in coefficient space illustrates why a future numerical integrator must handle the unit constraint:
+
+    q_next = q + dt q_dot
+    ||q_next||^2 = 1 + dt^2 ||q_dot||^2
+
+in exact arithmetic for a unit q. Forward Euler leaves S^3 for a nonzero derivative and nonzero time step. Numerical norm drift, renormalization and general time integration are addressed in Milestone 6.
+
+### Analytical constant-body-rate propagation
+
+If omega_B is constant over a time interval dt, define
+
+    speed = ||omega_B||
+    u = omega_B / speed
+    theta = speed * dt
+
+For nonzero speed, the passive convention gives the incremental quaternion
+
+    delta_q = (cos(theta/2), -u sin(theta/2))
+
+and the exact constant-rate solution
+
+    q_BI(t + dt) = delta_q ⊗ q_BI(t)
+
+The increment multiplies from the left because the rate is expressed in B. The corresponding matrix solution is
+
+    R_BI(t + dt) = exp(-[omega_B]_x dt) R_BI(t)
+                 = R(u, -theta) R_BI(t)
+
+where R(u, -theta) is the active axis-angle matrix returned by Rodrigues' formula, used here to form the passive coordinate increment.
+
+`Quaternion::propagateConstantRate(omega_B, dt)` implements this solution using `fromAxisAngle(u, -theta)` and the Hamilton product. It accepts finite signed dt (seconds) and finite body rates (rad/s), with a unit attitude as input. It returns the original quaternion for dt = 0 or speed = 0, after input validation, and rejects non-finite angular-speed norms when a nonzero time step requires their computation. An overflowing angle is rejected by the axis-angle conversion. Negative dt propagates backward under the same constant-rate assumption.
+
+The product of unit quaternions preserves the unit norm in exact arithmetic; floating-point rounding can still cause drift. No explicit result renormalization is performed by this analytical propagator. Its tests cover known rotations, norm preservation in the tested cases, composition of time intervals, reversibility and agreement with matrix propagation. It is not a substitute for a general integrator when omega_B varies with time.
+
 ### Double cover — important for tests and control: 
 
 q and -q represent the exact same attitude (same R_BI, since R_BI above is quadratic in q). Consequences documented explicitly so they aren't rediscovered as bugs later:

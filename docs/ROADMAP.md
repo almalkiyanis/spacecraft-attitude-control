@@ -199,11 +199,11 @@ Build/test status:
 
 ---
 
-# Current phase
+# Completed attitude representation phase
 
 ## Milestone 3 - Attitude representation conversions
 
-**Status: IN PROGRESS**
+**Status: COMPLETE**
 
 Goal:
 
@@ -218,7 +218,7 @@ Connect the mathematical attitude representations already implemented and prove 
 - Euler-angle sequence conventions
 - Euler-angle singularities / gimbal lock
 
-### Planned implementation
+### Implementation
 
 Quaternion-related:
 
@@ -230,15 +230,15 @@ Quaternion-related:
 
 Frame/attitude interpretation:
 
-- [ ] Explicit conversion between active rotation matrix and passive DCM when needed
-- [ ] Ensure all conversion functions follow `docs/conventions.md`
+- [x] Document active/passive interpretation and inverse conversion via transpose (matrix) or conjugate (unit quaternion)
+- [x] Document the representation conventions in `docs/conventions.md`
 
 Euler angles:
 
-- [ ] Choose and document the primary Euler sequence
-- [ ] Euler angles --> rotation matrix
-- [ ] Rotation matrix --> Euler angles
-- [ ] Document and test the singular configuration
+- [x] Choose and document the primary Euler sequence: ZYX (3-2-1)
+- [x] Euler angles --> rotation matrix: `eulerZYXToRotationMatrix()`
+- [x] Rotation matrix --> Euler angles: `rotationMatrixToEulerZYX()`
+- [x] Document and test both gimbal-lock configurations (pitch = ±pi/2)
 
 ### Required validation
 
@@ -250,10 +250,13 @@ Euler angles:
 - [x] `q` and `-q` produce the same rotation matrix
 - [x] Axis-angle and quaternion produce the same rotation matrix
 - [x] Known 90 degree rotations around principal axes
-- [ ] Composition through quaternions matches composition through matrices
+- [x] Composition through quaternions matches composition through matrices
 - [x] Rotation matrices remain in SO(3)
-- [ ] Euler-angle conversion reproduces known cases
-- [ ] Gimbal-lock behavior is explicitly documented
+- [x] Euler-angle conversion reproduces known cases
+- [x] Euler round trips within and outside the canonical range
+- [x] Reject non-finite Euler angles and invalid matrices
+- [x] Gimbal-lock behavior is explicitly documented and tested at both signs
+- [x] Both CTest executables pass (`test_rotation` and `test_quaternion`)
 
 ### Important comparison rule
 
@@ -265,9 +268,11 @@ Quaternion coefficient equality and attitude equality are different concepts.
 
 ---
 
+# Next phase
+
 ## Milestone 4 - Attitude kinematics
 
-**Status: PLANNED**
+**Status: NEXT**
 
 Theory:
 
@@ -279,13 +284,16 @@ Theory:
 Expected implementation:
 
 - [ ] Attitude state representation
-- [ ] Quaternion derivative
-- [ ] Constant-angular-velocity propagation
+- [ ] DCM derivative using `R'_BI = -[omega_B]_x R_BI`
+- [ ] Quaternion derivative using `q'_BI = -0.5 (0, omega_B) ⊗ q_BI`
+- [ ] Constant-body-rate propagation
 - [ ] Basic time integration interface
 
 Validation:
 
-- [ ] Analytical constant-rate rotation
+- [ ] Zero angular velocity produces zero attitude derivative
+- [ ] Finite-difference consistency at non-identity attitudes (sign and multiplication side)
+- [ ] Analytical constant-body-rate rotation
 - [ ] Quaternion norm preservation / renormalization behavior
 - [ ] Agreement between quaternion and matrix propagation
 
@@ -442,9 +450,9 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Complete the remaining attitude-representation validation and move to Euler angles.
+Begin Milestone 4: attitude kinematics.
 
-1. Verify quaternion/matrix composition consistency.
-2. Choose and document an Euler-angle sequence.
-3. Implement and test Euler-angle conversions, including the gimbal-lock convention.
-4. Move to attitude kinematics once Milestone 3 is complete.
+1. Derive the DCM and quaternion differential equations using the passive `R_BI` convention.
+2. Define the API for the attitude derivative and implement it in C++.
+3. Validate zero-rate cases and the sign/multiplication side at a non-identity attitude.
+4. Implement and validate constant-body-rate propagation before moving to rigid-body dynamics.

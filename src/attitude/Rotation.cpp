@@ -5,12 +5,6 @@
 
 namespace sac::attitude {
 
-namespace {
-// Below this norm, 'axis' is treated as numerically zero : no well-defined
-// direction, so no rotation matrix can be  built from it.
-constexpr double kMinAxisNorm = 1e-10;
-} // namespace
-
 Eigen::Matrix3d skew(const Eigen::Vector3d& u) {
     Eigen::Matrix3d S;
     S <<     0.0, -u.z(),  u.y(),

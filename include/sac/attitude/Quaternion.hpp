@@ -62,7 +62,9 @@ public:
     // q_BI from docs/conventions.md, which is the quaternion's conjugate.
     static Quaternion fromAxisAngle(const Eigen::Vector3d& axis,
                                      double angle);
-        
+    
+    // Converts a rotation matrix in SO(3) to a unit quaternion.
+    // Throws std::invalid_argument if the matrix is not a valid rotation.   
     static Quaternion fromRotationMatrix(const Eigen::Matrix3d& R
     );
 
@@ -162,6 +164,14 @@ public:
     // added once quaternion --> DCM conversion exists; isApprox() answers
     // "are these the same 4-vector", not "are these the same attitude".
     bool isApprox(const Quaternion& other, double tol = 1e-9) const;
+
+    // Compares the rotation represented by two unit quaternions.
+    // Accounts for the double-cover property: q and -q represent
+    // the same rotation.
+    // tol is finite, non-negative coefficient-distance tolerance.
+    // Throws std::invalid_argument for invalid inputs.
+
+    bool representsSameRotation(const Quaternion& other, double tol = 1e-9) const;
 
 private:
     Eigen::Vector4d q_; // [q0, q1, q2, q3]

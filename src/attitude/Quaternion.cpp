@@ -165,7 +165,7 @@ Eigen::Matrix3d Quaternion::toRotationMatrix() const {
 AxisAngle Quaternion::toAxisAngle() const { 
     if (!isUnit()) {
         throw std::invalid_argument(
-            "Quaternion::toAxisAngle(): quaternion mus be unit norm");
+            "Quaternion::toAxisAngle(): quaternion must be unit norm");
     }
 
     // Canonicaliza to q0 >= 0 so the recovered angle lands in [0, pi]
@@ -269,7 +269,29 @@ bool Quaternion::isApprox(const Quaternion& other, double tol) const {
     // Raw coefficient comparison. Deliberately NOT double-cover-aware: see
     // the header doc comment and test_quaternion.cpp for why q and -q are
     // intentionally treated as different here.
-    return (q_ - other.q_).norm() <= tol;
+    return (q_ - other.q_).stableNorm() <= tol;
+}
+
+bool Quaternion::representsSameRotation( const Quaternion& other, double tol) const {
+    if (!other.isUnit() ||!isUnit()) {
+        throw std::invalid_argument(
+            "Quaternion::representsSameRotation(): quaternion must be unit norm");
+    }
+
+    if (!std::isfinite(tol) || tol < 0.0) {
+        throw std::invalid_argument(
+            "Quaternion::representsSameRotation(): tol must be finite and non-negative");
+    }
+
+    const Quaternion q1 = normalized();
+    const Quaternion q2 = other.normalized();
+
+    const double d1 = (q1.q_ - q2.q_).stableNorm();
+    const double d2 = (q1.q_ + q2.q_).stableNorm();
+
+    return std::min(d1, d2) <= tol;
+    
+
 }
 
 } // namespace sac::attitude

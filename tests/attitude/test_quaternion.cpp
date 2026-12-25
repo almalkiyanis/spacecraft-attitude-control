@@ -346,6 +346,60 @@ TEST(Quaternion, IsApproxDoesNotTreatQAndMinusQAsEqual) {
     EXPECT_FALSE(q.isApprox(negQ, kTol));
 }
 
+// --- RepresentsSameRotation() ----------------------------------------------
+
+TEST(Quaternion, SameQuaternionRepresentsSameRotation) {
+    const Quaternion q(1.0, 0.0, 0.0, 0.0);
+
+    EXPECT_TRUE(q.representsSameRotation(q, kTol));
+}
+
+TEST(Quaternion, OppositeQuaternionRepresentsSameRotation) {
+    const Quaternion q1(0.5, 0.5, 0.5, 0.5);
+    const Quaternion q2(-q1.coeffs());
+
+    EXPECT_TRUE(q1.representsSameRotation(q2, kTol));
+}
+
+TEST(Quaternion, DifferentQuaternionRepresentsDifferentRotation) {
+    const Quaternion q1(1.0, 0.0, 0.0, 0.0);
+    const Quaternion q2(0.5, 0.5, 0.5, 0.5);
+
+    EXPECT_FALSE(q1.representsSameRotation(q2, kTol));
+}
+
+TEST(Quaternion, NonUnitQuaternionComparisonThrows) {
+    const Quaternion q1(1.0, 2.0, 3.0, 4.0);
+    const Quaternion q2(0.5, 0.5, 0.5, 0.5);
+
+    EXPECT_THROW(
+        q1.representsSameRotation(q2, kTol),
+        std::invalid_argument);
+
+        EXPECT_THROW(
+        q2.representsSameRotation(q1, kTol),
+        std::invalid_argument);
+}
+
+TEST(Quaternion, InvalidRotationToleranceThrows) {
+    const Quaternion q(1.0, 0.0, 0.0, 0.0);
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    EXPECT_THROW(
+        q.representsSameRotation(q, nan),
+        std::invalid_argument);
+
+    EXPECT_THROW(
+        q.representsSameRotation(q, inf),
+        std::invalid_argument);
+
+    EXPECT_THROW(
+        q.representsSameRotation(q, -kTol),
+        std::invalid_argument);
+}
+
 // --- fromAxisAngle() -------------------------------------------------------
 
 TEST(Quaternion, FromAxisAngleIsAlwaysUnitNorm) {
@@ -372,6 +426,16 @@ TEST(Quaternion, FromAxisAngleZeroAxisThrows) {
     EXPECT_THROW(
         Quaternion::fromAxisAngle(Eigen::Vector3d::Zero(), 1.0),
         std::invalid_argument);
+}
+
+TEST(Quaternion, QuaternionRotationMatrixRoundTrip) {
+    const Quaternion q1 = Quaternion::fromAxisAngle(Eigen::Vector3d(1.0, 2.0, 3.0), 4.5);
+    
+    const Eigen::Matrix3d R = q1.toRotationMatrix();
+
+    const Quaternion q2 = Quaternion::fromRotationMatrix(R);
+
+    EXPECT_TRUE(q1.representsSameRotation(q2, kTol));
 }
  
 // --- toRotationMatrix() ----------------------------------------------------
@@ -597,4 +661,86 @@ TEST(Quaternion, ToAxisAnglePreservesSmallAngle) {
 
     EXPECT_NEAR(result.angle, angle, 1e-15);
     EXPECT_TRUE(result.axis.isApprox(axis, kTol));
+}
+
+
+// --- FromRotationMatrix() -----------------------------------------------------
+
+TEST(Quaternion, FromRotationMatrixIdentity) {
+    const Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+
+    const Quaternion q = Quaternion::fromRotationMatrix(R);
+
+    EXPECT_TRUE(q.isApprox(Quaternion::Identity(), kTol));
+}
+
+TEST(Quaternion, FromRotationMatrixRoundTrip) {
+    const Eigen::Matrix3d R1 = axisAngleToRotationMatrix(Eigen::Vector3d(1.0, 2.0, 3.0), 0.9);
+
+    const Quaternion q = Quaternion::fromRotationMatrix(R1);
+
+    ASSERT_TRUE(q.isUnit(kTol));
+
+    const Eigen::Matrix3d R2 = q.toRotationMatrix(); 
+
+    EXPECT_TRUE(R2.isApprox(R1, kTol));
+}
+
+TEST(Quaternion, FromRotationMatrixNearPiAllAxes) {
+    const double angle = std::acos(-1.0) - 1e-10;
+
+    for (int i = 0; i < 3; ++i) {
+        const Eigen::Vector3d axis = Eigen::Vector3d::Unit(i);
+
+        const Eigen::Matrix3d R1 =
+            axisAngleToRotationMatrix(axis, angle);
+
+        const Quaternion q =
+            Quaternion::fromRotationMatrix(R1);
+
+        ASSERT_TRUE(q.isUnit(kTol));
+
+        EXPECT_TRUE(q.toRotationMatrix().isApprox(R1, kTol));
+    }
+}
+
+TEST(Quaternion, FromNonOrthogonalMatrixThrows) {
+    Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+    R(0, 0) = 2.0;
+    R(1, 1) = 0.5;
+
+    EXPECT_THROW(
+        Quaternion::fromRotationMatrix(R),
+        std::invalid_argument
+    );
+}
+
+TEST(Quaternion, FromReflectionlMatrixThrows) {
+    Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+    R(0, 0) = -1.0;
+
+    EXPECT_THROW(
+        Quaternion::fromRotationMatrix(R),
+        std::invalid_argument
+    );
+}
+
+TEST(Quaternion, FromNonFiniteMatrixThrows) {
+    Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();   
+    R(0, 0) = nan;
+
+    EXPECT_THROW(
+        Quaternion::fromRotationMatrix(R),
+        std::invalid_argument
+    );
+
+    R(0, 0) = inf;
+
+    EXPECT_THROW(
+        Quaternion::fromRotationMatrix(R),
+        std::invalid_argument
+    );
+    
 }

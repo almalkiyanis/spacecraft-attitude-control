@@ -242,11 +242,11 @@ Euler angles:
 
 ### Required validation
 
-- [ ] `q --> R --> q` round trip
+- [x] `q --> R --> q` round trip
 - [x] `R --> q --> R` round trip
 - [x] Rotation-matrix conversion near pi about all principal axes
 - [x] Reject non-orthogonal matrices, reflections and non-finite inputs
-- [ ] Double-cover-aware comparison tests committed to the repository
+- [x] Double-cover-aware comparison tests committed to the repository
 - [x] `q` and `-q` produce the same rotation matrix
 - [x] Axis-angle and quaternion produce the same rotation matrix
 - [x] Known 90 degree rotations around principal axes
@@ -444,8 +444,7 @@ The repository should allow a technical reviewer to inspect:
 
 Complete the remaining attitude-representation validation and move to Euler angles.
 
-1. Commit the rotation-equivalence and quaternion round-trip tests.
-2. Verify quaternion/matrix composition consistency.
-3. Choose and document an Euler-angle sequence.
-4. Implement and test Euler-angle conversions, including the gimbal-lock convention.
-5. Move to attitude kinematics once Milestone 3 is complete.
+1. Verify quaternion/matrix composition consistency.
+2. Choose and document an Euler-angle sequence.
+3. Implement and test Euler-angle conversions, including the gimbal-lock convention.
+4. Move to attitude kinematics once Milestone 3 is complete.

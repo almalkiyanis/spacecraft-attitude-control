@@ -169,10 +169,14 @@ public:
 
     bool representsSameRotation(const Quaternion& other, double tol = 1e-9) const;
 
+    Quaternion derivative(const Eigen::Vector3d& omega_B) const;
+
 private:
     Eigen::Vector4d q_; // [q0, q1, q2, q3]
 
 };
+
+
 
 
 

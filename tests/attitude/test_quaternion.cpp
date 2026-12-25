@@ -10,8 +10,13 @@
 #include "sac/attitude/Rotation.hpp"
 
 using sac::attitude::AxisAngle;
-using sac::attitude::axisAngleToRotationMatrix;
+using sac::attitude::EulerAngles;
 using sac::attitude::Quaternion;
+
+using sac::attitude::axisAngleToRotationMatrix;
+using sac::attitude::eulerZYXToRotationMatrix;
+using sac::attitude::rotationMatrixToEulerZYX;
+using sac::attitude::rotationMatrixDerivative;
 
 namespace {
 constexpr double kTol = 1e-9;
@@ -735,4 +740,112 @@ TEST(Quaternion, QuaternionRotationMatrixRoundTrip) {
     const Quaternion q2 = Quaternion::fromRotationMatrix(R);
 
     EXPECT_TRUE(q1.representsSameRotation(q2, kTol));
+}
+
+// --- derivative() ------------------------------------------------------------
+
+TEST(Quaternion, ZeroAngularVelocityProducesZeroDerivative) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+    const Eigen::Vector3d omega_B = Eigen::Vector3d::Zero();
+
+    EXPECT_NEAR(q.derivative(omega_B).norm(), 0.0, kTol);
+}
+
+TEST(Quaternion, DerivativeAtIdentity) {
+    const Quaternion q(1.0, 0.0, 0.0, 0.0);
+    const Eigen::Vector3d omega_B(0.0, 0.0, 2.0);
+
+    const Quaternion expected(0.0, 0.0, 0.0, -1.0);
+
+    EXPECT_TRUE(q.derivative(omega_B).isApprox(expected, kTol));
+}
+
+TEST(Quaternion, DerivativeIsOrthogonalToQuaternion) {
+    const Quaternion q = Quaternion(2.0, -0.5, 0.0, 0.0).normalized();
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    
+    const double result = q.coeffs().dot(q.derivative(omega_B).coeffs());
+    EXPECT_NEAR(result, 0.0, kTol);
+}
+
+TEST(Quaternion, DerivativeNormMatchesHalfAngularSpeed) {
+    const Quaternion q = Quaternion(2.0, -0.5, 0.0, 0.0).normalized();
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+
+    const double q_der_norm = q.derivative(omega_B).norm();
+    const double half_omega_B_norm = omega_B.stableNorm() / 2;
+    
+    EXPECT_NEAR(q_der_norm, half_omega_B_norm , kTol);
+}
+
+TEST(Quaternion, DerivativeMatchesFiniteDifference) {
+    const double h = 1e-6;
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+    const Eigen::Vector3d u = omega_B.normalized();
+
+    const Quaternion q_p = Quaternion::fromAxisAngle(u,-omega_B.norm() * h)* q;
+    const Quaternion q_m = Quaternion::fromAxisAngle(u, omega_B.norm() * h)* q;
+
+    const Quaternion q_der = q.derivative(omega_B);
+    const Quaternion q_num_der = Quaternion((q_p.coeffs()- q_m.coeffs()) / (2 * h));
+
+    EXPECT_TRUE(q_num_der.isApprox(q_der, 1e-8));
+}
+
+TEST(Quaternion, DerivativeFromNonUnitQuaternionThrows) {
+    const Quaternion q = Quaternion(2.0, -0.5, 0.0, 0.0);
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+
+    EXPECT_THROW(
+        q.derivative(omega_B),
+        std::invalid_argument
+    );
+}
+
+
+TEST(Quaternion, DerivativeFromNonFiniteAngularVelocityThrows) {
+    
+    const Quaternion q = Quaternion::Identity();
+
+    const double nan =
+        std::numeric_limits<double>::quiet_NaN();
+
+    const double inf =
+        std::numeric_limits<double>::infinity();
+
+    const Eigen::Vector3d omega_B1(nan, -0.5, 0.8);
+
+    const Eigen::Vector3d omega_B2(1.0, inf, 0.8);
+
+    EXPECT_THROW(
+        q.derivative(omega_B1),
+        std::invalid_argument
+    );
+
+    EXPECT_THROW(
+        q.derivative(omega_B2),
+        std::invalid_argument
+    );
+}
+
+TEST(Quaternion, QuaternionAndMatrixDerivativesAreConsistent) {
+    const double h = 1e-6;
+    const Quaternion q = Quaternion(2.0, -0.5, 3.0, -5.0).normalized();
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    
+    const Quaternion q_der = q.derivative(omega_B);
+
+    const Quaternion q_p = 
+        Quaternion(q.coeffs() + h * q_der.coeffs()).normalized();
+    const Quaternion q_m = 
+        Quaternion(q.coeffs() - h * q_der.coeffs()).normalized();
+
+    const Eigen::Matrix3d R_der = rotationMatrixDerivative(q.toRotationMatrix(), omega_B);
+
+    const Eigen::Matrix3d R_num_der = (q_p.toRotationMatrix() - q_m.toRotationMatrix()) / (2 * h);
+
+    EXPECT_TRUE(R_der.isApprox(R_num_der, 1e-8));
+
+
 }

@@ -292,4 +292,23 @@ bool Quaternion::representsSameRotation( const Quaternion& other, double tol) co
 
 }
 
+Quaternion Quaternion::derivative(const Eigen::Vector3d& omega_B) const {
+    // Validate that q is unit.
+    if (!isUnit()) {
+        throw std::invalid_argument(
+            "Quaternion::derivative(): input quaternion must be unitary.");
+    }
+    // Validate omega_B is finite.
+    if (!omega_B.allFinite()) {
+         throw std::invalid_argument(
+            "Quaternion::derivative(): omega_B must be finite.");
+    }
+
+    const Quaternion omegaQuat(0.0, omega_B(0), omega_B(1), omega_B(2));
+
+    const Quaternion result = omegaQuat * (*this);
+
+    return Quaternion((-0.5) * result.coeffs());
+}
+
 } // namespace sac::attitude

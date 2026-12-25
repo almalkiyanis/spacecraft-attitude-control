@@ -79,6 +79,24 @@ EulerAngles rotationMatrixToEulerZYX(const Eigen::Matrix3d& R) {
 
     return EulerAngles {roll, pitch, yaw};
 }
+
+Eigen::Matrix3d rotationMatrixDerivative(const Eigen::Matrix3d& R_BI, const Eigen::Vector3d& omega_B) {
+    constexpr double kTol = 1e-9;
+    // Validate that R_BI belongs approximately to SO(3).
+    if (!R_BI.allFinite() ||
+        !(R_BI.transpose() * R_BI).isApprox(Eigen::Matrix3d::Identity(), kTol) ||
+        std::abs(R_BI.determinant() - 1.0) > kTol) {
+        throw std::invalid_argument(
+            "rotationMatrixDerivative: input matrix must belong to SO(3).");
+    }
+    // Validate omega_B is finite.
+    if (!omega_B.allFinite()) {
+         throw std::invalid_argument(
+            "rotationMatrixDerivative: omega_B must be finite.");
+    }
+
+    return -skew(omega_B) * R_BI;
+}
 } // namespace sac::attitude
 
 

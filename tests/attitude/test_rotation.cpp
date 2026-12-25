@@ -10,8 +10,11 @@
 
 using sac::attitude::axisAngleToRotationMatrix;
 using sac::attitude::EulerAngles;
+
 using sac::attitude::eulerZYXToRotationMatrix;
 using sac::attitude::rotationMatrixToEulerZYX;
+using sac::attitude::rotationMatrixDerivative;
+
 using sac::attitude::skew;
 
 namespace {
@@ -342,6 +345,124 @@ TEST(Rotation, FromNonFiniteMatrixThrows) {
 
     EXPECT_THROW(
         rotationMatrixToEulerZYX(R),
+        std::invalid_argument
+    );
+}
+
+// --- rotationMatrixDerivative() -------------------------------------------
+
+TEST(Rotation, ZeroAngularVelocityProducesZeroDerivative) {
+    const Eigen::Vector3d omega_B = Eigen::Vector3d::Zero();
+    const Eigen::Matrix3d R_BI = axisAngleToRotationMatrix(Eigen::Vector3d(1.0, 0.0, 0.0), 0.2);
+
+    const Eigen::Matrix3d R_BI_der = rotationMatrixDerivative(R_BI, omega_B);
+
+    EXPECT_TRUE(R_BI_der.isZero(kTol));
+}
+
+TEST(Rotation, DerivativeIdentity) {
+    const Eigen::Vector3d omega_B = Eigen::Vector3d(0.0, 0.0, 2.0);
+    const Eigen::Matrix3d R_BI = Eigen::Matrix3d::Identity();
+
+    const Eigen::Matrix3d R_BI_der = rotationMatrixDerivative(R_BI, omega_B);
+
+    Eigen::Matrix3d expected;
+    expected <<  0.0, 2.0, 0.0,
+                -2.0, 0.0, 0.0,
+                 0.0, 0.0, 0.0;
+    
+    EXPECT_TRUE(R_BI_der.isApprox(expected, kTol));
+}
+
+TEST(Rotation, DerivativeMatchesFiniteDifference) {
+    const double h = 1e-6;
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    const Eigen::Matrix3d R_BI =
+        axisAngleToRotationMatrix(Eigen::Vector3d::UnitX(), 0.7);
+
+    const Eigen::Vector3d u = omega_B.normalized();
+
+    const Eigen::Matrix3d R_p = axisAngleToRotationMatrix(u,-omega_B.norm() * h)* R_BI;
+    const Eigen::Matrix3d R_m = axisAngleToRotationMatrix(u, omega_B.norm() * h)* R_BI;
+
+    const Eigen::Matrix3d R_BI_der = rotationMatrixDerivative(R_BI, omega_B);
+    const Eigen::Matrix3d R_num_der = (R_p - R_m) / (2 * h);
+
+    EXPECT_TRUE(R_num_der.isApprox(R_BI_der, 1e-8));
+
+}
+
+TEST(Rotation, DerivativeFromNonOrthogonalMatrixThrows) {
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+
+    R(0, 0) = 2.0;
+    R(1, 1) = 0.5;
+
+    EXPECT_THROW(
+        rotationMatrixDerivative(R, omega_B),
+        std::invalid_argument
+    );
+}
+
+TEST(Rotation, DerivativeFromReflectionMatrixThrows) {
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+
+    R(0, 0) = -1.0;
+
+    EXPECT_THROW(
+        rotationMatrixDerivative(R, omega_B),
+        std::invalid_argument
+    );
+}
+
+TEST(Rotation, DerivativeFromNonFiniteMatrixThrows) {
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+
+    const double nan =
+        std::numeric_limits<double>::quiet_NaN();
+
+    const double inf =
+        std::numeric_limits<double>::infinity();
+
+    R(0, 0) = nan;
+
+    EXPECT_THROW(
+        rotationMatrixDerivative(R, omega_B),
+        std::invalid_argument
+    );
+
+    R(0, 0) = inf;
+
+    EXPECT_THROW(
+        rotationMatrixDerivative(R, omega_B),
+        std::invalid_argument
+    );
+}
+
+TEST(Rotation, DerivativeFromNonFiniteAngulaeVelocityThrows) {
+    
+    Eigen::Matrix3d R = Eigen::Matrix3d::Identity();
+
+    const double nan =
+        std::numeric_limits<double>::quiet_NaN();
+
+    const double inf =
+        std::numeric_limits<double>::infinity();
+
+    const Eigen::Vector3d omega_B1(nan, -0.5, 0.8);
+
+    const Eigen::Vector3d omega_B2(1.0, inf, 0.8);
+
+    EXPECT_THROW(
+        rotationMatrixDerivative(R, omega_B1),
+        std::invalid_argument
+    );
+
+    EXPECT_THROW(
+        rotationMatrixDerivative(R, omega_B2),
         std::invalid_argument
     );
 }

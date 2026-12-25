@@ -48,4 +48,6 @@ Eigen::Matrix3d eulerZYXToRotationMatrix(const EulerAngles& angles);
 // Throws std::invalid_argument for matrices outside SO(3).
 EulerAngles rotationMatrixToEulerZYX(const Eigen::Matrix3d& R);
 
+Eigen::Matrix3d rotationMatrixDerivative(const Eigen::Matrix3d& R_BI, const Eigen::Vector3d& omega_B);
+
 } //namespace sac::attitude

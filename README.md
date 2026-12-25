@@ -4,7 +4,7 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** early development. Attitude representations (SO(3), quaternion algebra) are implemented and unit-tested. Next up: attitude kinematics and rigid-body dynamics. See the [roadmap](docs/ROADMAP.md).
+> **Status:** early development. Attitude representations (SO(3), quaternion algebra) are implemented and unit-tested. Next up: Euler-angle conversions, then attitude kinematics and rigid-body dynamics. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -46,7 +46,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 6 | Numerical propagation: Euler, RK4, CSV output, Python plots | ⏳ Planned |
 | — | Environment & sensors · TRIAD / QUEST · EKF / MEKF · reaction wheels & magnetorquers · PD / B-dot / LQR · closed-loop & Monte Carlo | ⏳ Later phases |
 
-Milestone 3 so far: `Quaternion::fromAxisAngle` and `Quaternion::toRotationMatrix`, cross-checked against Rodrigues' formula (identity, 90° about principal axes, arbitrary axis, and `q` / `-q` giving the same matrix).
+Milestone 3 so far: bidirectional quaternion/rotation-matrix and quaternion/axis-angle conversions, validated against Rodrigues' formula, near-zero and near-180° rotations, and invalid inputs. `Quaternion::representsSameRotation()` compares attitudes while accounting for the double-cover property (`q` and `-q`). Euler-angle conversions and the remaining validation cases are next.
 
 ---
 

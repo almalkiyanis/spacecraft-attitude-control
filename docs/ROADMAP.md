@@ -268,11 +268,11 @@ Quaternion coefficient equality and attitude equality are different concepts.
 
 ---
 
-# Next phase
+# Completed attitude kinematics phase
 
 ## Milestone 4 - Attitude kinematics
 
-**Status: NEXT**
+**Status: COMPLETE**
 
 Theory:
 
@@ -280,28 +280,43 @@ Theory:
 - Quaternion differential kinematics
 - Angular velocity expressed in body and inertial frames
 - Consistency with the passive `R_BI` convention
+- Unit-quaternion geometry: the tangent space of S^3 and derivative norm
+- Analytical constant-body-rate solution (left multiplication by the incremental rotation)
 
-Expected implementation:
+Implemented:
 
-- [ ] Attitude state representation
-- [ ] DCM derivative using `R'_BI = -[omega_B]_x R_BI`
-- [ ] Quaternion derivative using `q'_BI = -0.5 (0, omega_B) ⊗ q_BI`
-- [ ] Constant-body-rate propagation
-- [ ] Basic time integration interface
+- [x] DCM derivative: `rotationMatrixDerivative()` using `R'_BI = -[omega_B]_x R_BI`
+- [x] Quaternion derivative: `Quaternion::derivative()` using `q'_BI = -0.5 (0, omega_B) ⊗ q_BI`
+- [x] Analytical constant-body-rate propagation: `Quaternion::propagateConstantRate()`
+- [x] Validate the attitude, angular velocity and propagation time inputs
+- [x] Handle zero angular velocity, zero time step and signed time intervals
 
 Validation:
 
-- [ ] Zero angular velocity produces zero attitude derivative
-- [ ] Finite-difference consistency at non-identity attitudes (sign and multiplication side)
-- [ ] Analytical constant-body-rate rotation
-- [ ] Quaternion norm preservation / renormalization behavior
-- [ ] Agreement between quaternion and matrix propagation
+- [x] Zero angular velocity produces zero attitude derivative
+- [x] Known derivatives at identity verify the passive sign
+- [x] Finite-difference consistency at non-identity attitudes (sign and multiplication side)
+- [x] Quaternion derivative is orthogonal to the unit quaternion and its norm is half the angular speed
+- [x] Agreement between quaternion and matrix derivatives
+- [x] Analytical constant-body-rate rotation and agreement with matrix composition
+- [x] Unit norm preserved in the tested analytical propagation cases
+- [x] Time composition and reversibility of constant-rate propagation
+- [x] Rejection of invalid inputs, including non-finite angular speed caused by norm overflow
+- [x] Both CTest executables pass (`test_rotation` and `test_quaternion`)
+
+Scope decision:
+
+- The current attitude is represented directly by a unit Quaternion or a DCM.
+- A dedicated coupled attitude and angular-rate state belongs in Milestone 5, alongside rotational dynamics.
+- The general time integration interface and numerical renormalization policy belong in Milestone 6. Constant-body-rate propagation is analytical, not a general integrator.
 
 ---
 
+# Next phase
+
 ## Milestone 5 - Rigid-body rotational dynamics
 
-**Status: PLANNED**
+**Status: NEXT**
 
 Theory:
 
@@ -316,7 +331,7 @@ Expected implementation:
 - [ ] Rigid-body parameters
 - [ ] Angular-rate dynamics
 - [ ] Torque-free propagation
-- [ ] Coupled attitude + angular-rate state
+- [ ] Coupled attitude + angular-rate state (unit `q_BI` and body-frame `omega_B`)
 
 Validation:
 
@@ -341,6 +356,7 @@ Topics:
 
 Expected implementation:
 
+- [ ] Time integration interface for the coupled attitude and angular-rate state
 - [ ] Euler integrator
 - [ ] RK4 integrator
 - [ ] Simulation loop
@@ -350,6 +366,7 @@ Validation:
 
 - [ ] Numerical vs analytical solutions
 - [ ] Error vs timestep
+- [ ] Quaternion norm drift and renormalization behavior
 - [ ] Python plots
 
 Planned release:
@@ -450,9 +467,10 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Begin Milestone 4: attitude kinematics.
+Begin Milestone 5: rigid-body rotational dynamics.
 
-1. Derive the DCM and quaternion differential equations using the passive `R_BI` convention.
-2. Define the API for the attitude derivative and implement it in C++.
-3. Validate zero-rate cases and the sign/multiplication side at a non-identity attitude.
-4. Implement and validate constant-body-rate propagation before moving to rigid-body dynamics.
+1. Study the inertia tensor, angular momentum and rotational kinetic energy in the body frame.
+2. Derive Euler's rigid-body equation: `I_B omega'_B = tau_B - omega_B x (I_B omega_B)` for a constant body-frame inertia tensor.
+3. Implement and validate the angular-rate derivative, including torque-free motion and principal-axis cases.
+4. Define the coupled attitude and angular-rate state; reuse the quaternion derivative already implemented.
+5. Move to general numerical propagation (Euler and RK4) in Milestone 6.

@@ -171,6 +171,8 @@ public:
 
     Quaternion derivative(const Eigen::Vector3d& omega_B) const;
 
+    Quaternion propagateConstantRate(const Eigen::Vector3d& omega_B, double dt) const;
+
 private:
     Eigen::Vector4d q_; // [q0, q1, q2, q3]
 

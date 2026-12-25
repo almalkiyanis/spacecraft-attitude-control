@@ -311,4 +311,37 @@ Quaternion Quaternion::derivative(const Eigen::Vector3d& omega_B) const {
     return Quaternion((-0.5) * result.coeffs());
 }
 
+Quaternion Quaternion::propagateConstantRate(const Eigen::Vector3d& omega_B, double dt) const {
+    // Validate that q is unit.
+    if (!isUnit()) {
+        throw std::invalid_argument(
+            "Quaternion::propagateConstantRate(): input quaternion must be unitary.");
+    }
+    // Validate omega_B and dt are finite.
+    if (!omega_B.allFinite() || !std::isfinite(dt)) {
+         throw std::invalid_argument(
+            "Quaternion::propagateConstantRate(): omega_B and dt must be finite.");
+    }
+
+    if (dt == 0.0) {
+        return (*this);
+    }
+
+    const double speed = omega_B.stableNorm();
+
+    // Validate angular speed is finite.
+    if (!std::isfinite(speed)) {
+         throw std::invalid_argument(
+            "Quaternion::propagateConstantRate(): omega_B's norm must be finite.");
+    }
+
+    if (speed == 0.0) {
+        return (*this);
+    }
+
+    const Quaternion delta_q = fromAxisAngle(omega_B / speed, -speed * dt);
+
+    return delta_q * (*this);
+}
+
 } // namespace sac::attitude

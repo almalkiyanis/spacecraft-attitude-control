@@ -849,3 +849,133 @@ TEST(Quaternion, QuaternionAndMatrixDerivativesAreConsistent) {
 
 
 }
+
+// --- propagateConstantRate() ------------------------------------------------
+
+TEST(Quaternion, ZeroAngularVelocityPreservesAttitude) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+
+    const Eigen::Vector3d omega_B = Eigen::Vector3d::Zero();
+    const double dt = 5.4;
+
+    EXPECT_TRUE(q.isApprox(q.propagateConstantRate(omega_B, dt), kTol));
+}
+
+TEST(Quaternion, ZeroTimeStepPreservesAttitude) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    const double dt = 0.0;
+
+    EXPECT_TRUE(q.isApprox(q.propagateConstantRate(omega_B, dt), kTol));
+}
+
+TEST(Quaternion, ConstantRateProducesExpectedRotation) {
+    const Quaternion q = Quaternion::Identity();
+    const Eigen::Vector3d omega_B(0.0, 0.0, 2.0);
+    const double dt = std::acos(-1.0) / 4.0;
+
+    const Quaternion expected = Quaternion(1.0 / std::sqrt(2.0) , 0.0, 0.0, - 1.0 / std::sqrt(2.0));
+
+    const Quaternion result = q.propagateConstantRate(omega_B, dt);
+
+    EXPECT_TRUE(result.isUnit(kTol));
+    EXPECT_TRUE(result.isApprox(expected, kTol));
+}
+
+TEST(Quaternion, ConstantRatePropagationMatchesMatrixRotation) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    const double dt = 2.3;
+
+    const Eigen::Matrix3d R_dt = q.propagateConstantRate(omega_B, dt).toRotationMatrix();
+
+    const Eigen::Matrix3d R = q.toRotationMatrix();
+
+    const Eigen::Matrix3d R_axis = axisAngleToRotationMatrix(omega_B.normalized(), -omega_B.stableNorm() * dt);
+
+    const Eigen::Matrix3d R_comp = R_axis * R;
+
+    EXPECT_TRUE(R_dt.isApprox(R_comp, kTol));
+}
+
+TEST(Quaternion, ConstantRatePropagationIsComposable) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+    
+    const Quaternion q_single = q.propagateConstantRate(omega_B, 5.0);
+    const Quaternion q_double = q.propagateConstantRate(omega_B, 2.0).propagateConstantRate(omega_B, 3.0);
+
+    EXPECT_TRUE(q_single.isApprox(q_double, kTol));
+    EXPECT_TRUE(q_single.isUnit(kTol));
+    EXPECT_TRUE(q_double.isUnit(kTol));
+}
+
+TEST(Quaternion, ConstantRatePropagationIsReversible) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+
+    const Quaternion q_prop = q.propagateConstantRate(omega_B, 2.3).propagateConstantRate(omega_B, -2.3);
+
+    EXPECT_TRUE(q_prop.isApprox(q, kTol));
+}
+
+TEST(Quaternion, PropagationFromNonUnitQuaternionThrows) {
+    const Quaternion q(2.0, -0.5, 0.0, 0.0);
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+
+    EXPECT_THROW(
+        q.propagateConstantRate(omega_B, 2.0),
+        std::invalid_argument
+    );
+}
+
+TEST(Quaternion, PropagationFromNonFiniteAngularVelocityThrows) {
+    const Quaternion q = Quaternion::Identity();
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    const Eigen::Vector3d omega_B1(nan, -0.5, 0.8);
+    const Eigen::Vector3d omega_B2(0.3, inf, 0.8);
+
+    EXPECT_THROW(
+        q.propagateConstantRate(omega_B1, 2.0),
+        std::invalid_argument
+    );
+
+    EXPECT_THROW(
+        q.propagateConstantRate(omega_B2, 2.0),
+        std::invalid_argument
+    );
+}
+
+TEST(Quaternion, PropagationFromNonFiniteTimeStepThrows) {
+    const Quaternion q = Quaternion::Identity();
+    const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    EXPECT_THROW(
+        q.propagateConstantRate(omega_B, nan),
+        std::invalid_argument
+    );
+
+    EXPECT_THROW(
+        q.propagateConstantRate(omega_B, inf),
+        std::invalid_argument
+    );
+}
+
+TEST(Quaternion, PropagationFromOverflowingAngularSpeedThrows) {
+    const Quaternion q = Quaternion::Identity();
+    const double max = std::numeric_limits<double>::max();
+
+    const Eigen::Vector3d omega_B(max, max, max);
+
+    EXPECT_THROW(
+        q.propagateConstantRate(omega_B, 2.0),
+        std::invalid_argument
+    );
+}

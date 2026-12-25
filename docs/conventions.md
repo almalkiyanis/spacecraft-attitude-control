@@ -53,6 +53,31 @@ This distinction is documented explicitly to avoid confusing "rotating the body"
 
 Radians throughout all code and internal documentation. Degrees are only allowed at the user-facing input/output boundary, never in internal calculations.
 
+## Euler angles (ZYX)
+
+The primary Euler sequence is ZYX (3-2-1), stored as `EulerAngles{roll, pitch, yaw}` in radians.
+
+With roll = phi, pitch = theta and yaw = psi, the active rotation is
+
+    R = R_z(psi) R_y(theta) R_x(phi)
+
+This corresponds to intrinsic yaw-pitch-roll about successive moving axes, or equivalently extrinsic roll-pitch-yaw about fixed axes. Matrix products act on column vectors from right to left.
+
+`eulerZYXToRotationMatrix(angles)` returns this active rotation. When the angles describe the physical orientation of B relative to I, it gives R_IB, so the simulator's passive attitude is
+
+    R_BI = R.transpose()
+
+Conversely, use `rotationMatrixToEulerZYX(R_BI.transpose())` to recover the physical body orientation in this convention. For the corresponding unit quaternion, inversion between the two directions is by conjugation.
+
+The inverse conversion requires a finite matrix belonging numerically to SO(3) and returns canonical angles:
+
+- roll and yaw in [-pi, pi]
+- pitch in [-pi/2, pi/2]
+
+At gimbal lock (pitch = +/-pi/2), roll and yaw cannot be recovered independently. The implementation detects numerical gimbal lock when `hypot(R(0,0), R(1,0)) < 1e-12`, sets roll to zero, and recovers an equivalent yaw using `atan2(-R(0,1), R(1,1))`.
+
+At positive gimbal lock this yaw corresponds to psi - phi, and at negative gimbal lock to psi + phi, modulo 2*pi. The recovered angles may differ from the original angles while representing the same rotation. Tests therefore also compare reconstructed rotation matrices.
+
 ## Angular velocity convention
 
 omega_B denotes the angular velocity of frame B relative to frame I, expressed in the body frame B. It is defined through the kinematic differential equation of R_BI : 
@@ -139,7 +164,10 @@ Sign and multiplication side were checked numerically (finite-difference R(q(t))
 
 q and -q represent the exact same attitude (same R_BI, since R_BI above is quadratic in q). Consequences documented explicitly so they aren't rediscovered as bugs later:
 
-    * Tests must never compare two quaternions with a plain
-        component-wise isApprox; compare the resulting R matrices, or check q1 ≈ q2 OR q1 ≈ -q2.
+    * When comparing attitudes, use representsSameRotation() or compare
+        the resulting rotation matrices. isApprox() compares coefficients
+        and remains useful when testing quaternion algebra.
     * Any quaternion-error metric used in control (e.g.
         q_err = q_desired* ⊗ q_actual) must be built with this in mind, since a naive difference can blow up near q ≈ -q even when the physical attitude error is small.
+
+`Quaternion::representsSameRotation(other, tol)` checks that both quaternions are unit norm within the class's unit-norm tolerance, normalizes them, and compares `min(||q1 - q2||, ||q1 + q2||)` with `tol`. The tolerance must be finite and non-negative and measures Euclidean coefficient distance, not an angle in radians.

@@ -316,6 +316,16 @@ TEST(Quaternion, ProductMatchesHandComputedExample) {
     EXPECT_TRUE((a * b).isApprox(expectedAB, 1e-6));
     EXPECT_TRUE((b * a).isApprox(expectedBA, 1e-6));
 }
+
+TEST(Quaternion, QuaternionCompositionMatchesMatrixComposition) {
+    const Quaternion q1 = Quaternion::fromAxisAngle(Eigen::Vector3d(1.0, 0.0, 0.0), 0.7);
+    const Quaternion q2 = Quaternion::fromAxisAngle(Eigen::Vector3d(0.0, 0.0, 1.0), 0.9);
+
+    const Eigen::Matrix3d R1 = (q1 * q2).toRotationMatrix();
+    const Eigen::Matrix3d R2 = q1.toRotationMatrix() * q2.toRotationMatrix();
+
+    EXPECT_TRUE(R1.isApprox(R2, kTol));
+}
  
 // --- isApprox(): raw coefficient comparison, NOT double-cover-aware -------
  
@@ -400,6 +410,17 @@ TEST(Quaternion, InvalidRotationToleranceThrows) {
         std::invalid_argument);
 }
 
+TEST(Quaternion, QuaternionRotationMatrixRoundTrip) {
+    const Quaternion q1 = Quaternion::fromAxisAngle(Eigen::Vector3d(1.0, 2.0, 3.0), 4.5);
+    
+    const Eigen::Matrix3d R = q1.toRotationMatrix();
+
+    const Quaternion q2 = Quaternion::fromRotationMatrix(R);
+
+    EXPECT_TRUE(q1.representsSameRotation(q2, kTol));
+}
+ 
+
 // --- fromAxisAngle() -------------------------------------------------------
 
 TEST(Quaternion, FromAxisAngleIsAlwaysUnitNorm) {
@@ -428,16 +449,6 @@ TEST(Quaternion, FromAxisAngleZeroAxisThrows) {
         std::invalid_argument);
 }
 
-TEST(Quaternion, QuaternionRotationMatrixRoundTrip) {
-    const Quaternion q1 = Quaternion::fromAxisAngle(Eigen::Vector3d(1.0, 2.0, 3.0), 4.5);
-    
-    const Eigen::Matrix3d R = q1.toRotationMatrix();
-
-    const Quaternion q2 = Quaternion::fromRotationMatrix(R);
-
-    EXPECT_TRUE(q1.representsSameRotation(q2, kTol));
-}
- 
 // --- toRotationMatrix() ----------------------------------------------------
  
 TEST(Quaternion, ToRotationMatrixOnNonUnitThrows) {

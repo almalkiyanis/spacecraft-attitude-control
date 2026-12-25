@@ -25,12 +25,8 @@ struct AxisAngle {
 // etc.); operations that require unit norm as precondition document that 
 // requirement instead of enforcing it silently.
 //
-// Deliberately out of scope for this module (see docs/conventions.md and
-// project log): quatenrion <-> DCM conversion, quaternion kinematics
-// (q_dot), and any double-cover-aware comparison ("same rotation" as
-// opposed to "same coefficients"). Those depend on this module and come
-// next; adding operator+/operator-/scalar multiplication is also deferred 
-// until an actual use case (e.g. q_dot integration) needs them.
+// Quaternion kinematics and arithmetic operators for time
+// integration will be introduced in subsequent milestones.
 
 class Quaternion {
 public:
@@ -130,28 +126,27 @@ public:
     // (the double-cover property): R is quadrate in q's coefficients.
     Eigen::Matrix3d toRotationMatrix() const;
 
-    // Converts this quaternion to a canonical (axis, angle) pair
-    // representing the same active rotation as toRotationMatrix(),
-    // inverting fromAxisAngle()'s formula:
+    // Converts this quaternion to an axis-angle representation
+    // of the same rotation as toRotationMatrix().
     //
-    //   q0 = cos(angle/2),  qv = axis * sin(angle/2)
+    // Requires isUnit(): throws std::invalid_argument if the
+    // quaternion does not have approximately unit norm.
     //
-    // Requires isUnit(): throws std::invalid_argument if the quaternion is
-    // not (numerically) unit norm — same precondition as
-    // toRotationMatrix(), for the same reason.
+    // The returned angle lies in [0, pi]. The quaternion sign
+    // is flipped internally if q0 < 0.
     //
-    // "Canonical" means two things, so that q and -q (which represent the
-    // exact same rotation) always produce the IDENTICAL AxisAngle:
-    //   1. 0 <= angle <= pi (internally uses -q if q0() < 0).
-    //   2. axis is recovered as qv.normalized(), not by recomputing
-    //      qv / sin(angle/2) independently: since q0^2 + ||qv||^2 = 1 and
-    //      angle/2 is in [0, pi/2], ||qv|| already equals sin(angle/2).
+    // The angle is recovered using:
+    //   angle = 2 * atan2(||qv||, q0)
+    // which preserves accuracy near zero rotation.
     //
-    // Special case: if the vector part's norm is (numerically) zero, this
-    // is the identity rotation (axis is mathematically undefined there).
-    // By convention returns axis = (1, 0, 0), angle = 0. This is the ONLY
-    // degenerate case — angle == pi is well-conditioned (sin(pi/2) = 1)
-    // and needs no special handling.
+    // The rotation axis is recovered as:
+    //   axis = qv / ||qv||
+    //
+    // Special cases:
+    // - Identity rotation: the axis is undefined. By convention,
+    //   returns axis = (1, 0, 0) and angle = 0.
+    // - Rotation by pi: axis recovery is well-conditioned,
+    //   but axis and -axis represent the same rotation.
         AxisAngle toAxisAngle() const;
     
     // --- comparison ------------------------------------------------------
@@ -159,10 +154,11 @@ public:
     // Tests whether two quaternion coefficient vectors are numerically
     // equal, componetwise, within 'tol'. This is a raw coefficient
     // comparison: it does NOT account for the double-cover property
-    // (q and -q representing the same rotation). A separate,
-    // rotation-aware comparison (e.g. representsSameRotation(...)) will be
-    // added once quaternion --> DCM conversion exists; isApprox() answers
-    // "are these the same 4-vector", not "are these the same attitude".
+    // (q and -q representing the same rotation). 
+    // Compares quaternion coefficients within the given tolerance.
+    // Does not account for the double-cover property.
+    // Use representsSameRotation() to compare attitudes.
+    
     bool isApprox(const Quaternion& other, double tol = 1e-9) const;
 
     // Compares the rotation represented by two unit quaternions.

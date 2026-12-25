@@ -4,7 +4,7 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** early development. Attitude representations (SO(3), quaternion algebra, axis-angle and ZYX Euler conversions) are implemented and unit-tested. Next up: attitude kinematics, then rigid-body dynamics. See the [roadmap](docs/ROADMAP.md).
+> **Status:** early development. Attitude representations, differential attitude kinematics (DCM and quaternion) and analytical constant-body-rate propagation are implemented and unit-tested. Next up: rigid-body rotational dynamics, then numerical integration. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -12,7 +12,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 
 - **Explicit, documented conventions.** Frames, passive vs active rotations, Hamilton scalar-first quaternions, angular velocity and quaternion kinematics are all defined in [`docs/conventions.md`](docs/conventions.md). Every function follows that document.
 - **Validation first.** Tests check mathematical properties (orthogonality, `det(R) = +1`, norm preservation, non-commutativity, double cover), not only hand-picked values.
-- **Numerically verified signs.** The quaternion kinematics sign and multiplication side were checked by finite differences against `Ṙ_BI = -[ω_B]× R_BI` before any code depended on them.
+- **Verified attitude kinematics.** DCM and quaternion derivatives are tested against finite differences at non-identity attitudes. Analytical constant-rate propagation is checked against rotation matrices, norm preservation, time composition and reversibility.
 - **Industry-style tooling.** Eigen, CMake, GoogleTest and CTest.
 
 ---
@@ -29,7 +29,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | Kinematics | `Ṙ_BI = -[ω_B]× R_BI`, `q̇_BI = -½ (0, ω_B) ⊗ q_BI` |
 | Units | Radians internally; degrees only at user-facing I/O |
 
-`q` and `-q` represent the same attitude. Tests and control laws account for this explicitly. Full details and derivations are in [`docs/conventions.md`](docs/conventions.md).
+`q` and `-q` represent the same attitude. Attitude comparisons account for this explicitly; future control laws must do likewise. Full details and derivations are in [`docs/conventions.md`](docs/conventions.md).
 
 ---
 
@@ -41,12 +41,14 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 1 | SO(3) utilities: `skew`, Rodrigues axis-angle → rotation matrix | ✅ Complete |
 | 2 | Quaternion algebra: Hamilton product, conjugate, inverse, normalization | ✅ Complete |
 | 3 | Representation conversions: quaternion ↔ rotation matrix, axis-angle, Euler angles | ✅ Complete |
-| 4 | Attitude kinematics: quaternion/DCM propagation | ⏳ Next |
-| 5 | Rigid-body dynamics: Euler equations, torque-free motion | ⏳ Planned |
+| 4 | Attitude kinematics: DCM/quaternion derivatives, analytical constant-body-rate propagation | ✅ Complete |
+| 5 | Rigid-body dynamics: Euler equations, torque-free motion | ⏳ Next |
 | 6 | Numerical propagation: Euler, RK4, CSV output, Python plots | ⏳ Planned |
 | — | Environment & sensors · TRIAD / QUEST · EKF / MEKF · reaction wheels & magnetorquers · PD / B-dot / LQR · closed-loop & Monte Carlo | ⏳ Later phases |
 
 Milestone 3 is complete: bidirectional quaternion/rotation-matrix and quaternion/axis-angle conversions, double-cover-aware attitude comparison (`Quaternion::representsSameRotation()`), and ZYX Euler-angle conversions. Unit tests cover round trips, quaternion/matrix composition, small-angle and near-180° cases, both Euler gimbal-lock configurations, non-canonical Euler inputs and invalid inputs. See the [conventions](docs/conventions.md) for the active/passive interpretation and canonical angle ranges.
+
+Milestone 4 is complete: `rotationMatrixDerivative()`, `Quaternion::derivative()` and `Quaternion::propagateConstantRate()` implement the passive attitude kinematics. Tests cover zero rate and zero time step, tangent-space orthogonality, derivative magnitude, finite-difference consistency, invalid inputs, analytical propagation, composition and reversibility. State coupling and general-purpose numerical integrators are reserved for Milestones 5 and 6.
 
 ---
 

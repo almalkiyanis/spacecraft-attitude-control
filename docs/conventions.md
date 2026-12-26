@@ -222,3 +222,76 @@ q and -q represent the exact same attitude (same R_BI, since R_BI above is quadr
         q_err = q_desired* ⊗ q_actual) must be built with this in mind, since a naive difference can blow up near q ≈ -q even when the physical attitude error is small.
 
 `Quaternion::representsSameRotation(other, tol)` checks that both quaternions are unit norm within the class's unit-norm tolerance, normalizes them, and compares `min(||q1 - q2||, ||q1 + q2||)` with `tol`. The tolerance must be finite and non-negative and measures Euclidean coefficient distance, not an angle in radians.
+
+## Rigid-body rotational dynamics
+
+### Reference point and frame
+
+The rigid-body model describes rotation about the center of mass. The inertia tensor `I_B`, angular velocity `omega_B`, angular momentum `H_B` and applied net torque `tau_B` are expressed in body-frame coordinates. The inertia tensor is constant in this frame for a rigid body of fixed mass distribution. In inertial coordinates,
+
+    I_I = R_BI^T I_B R_BI
+
+The subscript I denotes the inertial frame, not an identity matrix. The identity matrix is denoted by Id_3 here.
+
+### Inertia tensor and admissible principal moments
+
+For point masses with positions r_i relative to the center of mass in body coordinates,
+
+    I_B = sum_i m_i (||r_i||^2 Id_3 - r_i r_i^T)
+
+with units kg m^2. The tensor is real and symmetric. Its eigenvalues are the principal moments of inertia. The current nonsingular three-dimensional dynamics model requires that all principal moments be strictly positive. It also requires the physical triangle inequalities:
+
+    I_1 + I_2 >= I_3
+    I_2 + I_3 >= I_1
+    I_3 + I_1 >= I_2
+
+These follow from nonnegative mass and squared distances. For example, I_x + I_y - I_z = 2 sum_i m_i z_i^2 in principal axes. Equality is allowed for a noncollinear planar mass distribution; singular inertia tensors are outside the current model.
+
+`isValidInertiaTensor()` returns a Boolean. It checks finite coefficients, approximate symmetry (tolerance 1e-9), successful self-adjoint eigendecomposition, finite strictly positive principal moments, and the triangle inequality for the largest eigenvalue. The present inequality comparison has no explicit rounding tolerance. Use symmetric input tensors; near-planar and approximately symmetric inputs warrant further numerical refinement.
+
+### Angular momentum and rotational kinetic energy
+
+    H_B = I_B omega_B
+    H_I = R_BI^T H_B
+    T = (1/2) omega_B^T I_B omega_B = (1/2) omega_B dot H_B
+
+The units are kg m^2/s for angular momentum and joules for energy. H_B and omega_B are not necessarily parallel: they are parallel for rotation about a principal axis, or for spherical inertia.
+
+`angularMomentum()` computes H_B; `rotationalKineticEnergy()` reuses it and its input validation. Invalid inertia tensors or non-finite angular velocities raise `std::invalid_argument`.
+
+### Euler's rigid-body equations
+
+The inertial angular-momentum equation is dH_I/dt = tau_I. From the transport theorem and our passive DCM convention,
+
+    dH_I/dt = R_BI^T (H_dot_B + omega_B x H_B)
+
+and hence, since I_B is constant,
+
+    I_B omega_dot_B + omega_B x (I_B omega_B) = tau_B
+
+The cross product is the gyroscopic term. A torque-free body does not in general have constant body-frame angular velocity. That term vanishes when omega_B is parallel to H_B, including spherical inertia and rotation about a principal axis.
+
+`angularVelocityDerivative()` solves the linear system
+
+    I_B omega_dot_B = tau_B - omega_B x H_B
+
+using Eigen's LLT Cholesky factorization I_B = L L^T, rather than forming an explicit inverse. It validates the inertia tensor and body rates through `angularMomentum()` and rejects non-finite torque components. Invalid inputs raise `std::invalid_argument`; a failed Cholesky factorization raises `std::runtime_error`. The exact equations assume a symmetric inertia tensor; Eigen's default LLT uses the lower triangular part, whereas the moment calculation multiplies the supplied matrix. For consistency, use symmetric tensors.
+
+Units: omega_B in rad/s, omega_dot_B in rad/s^2, and tau_B in N m.
+
+### Differential conservation laws and power balance
+
+In the absence of net external torque,
+
+    dH_I/dt = 0
+    dT/dt = 0
+
+However, H_B can vary because the body frame rotates. The tests check the inertial derivative through the equivalent body-coordinate residual
+
+    I_B omega_dot_B + omega_B x H_B = 0
+
+With an applied torque, the rotational power balance is
+
+    dT/dt = H_B dot omega_dot_B = tau_B dot omega_B
+
+These properties are tested at the instantaneous derivative level. Conservation over finite time intervals depends on the integration method and will be validated during numerical propagation. The current dynamics functions do not themselves integrate the coupled attitude and angular-rate state.

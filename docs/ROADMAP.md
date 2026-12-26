@@ -312,11 +312,11 @@ Scope decision:
 
 ---
 
-# Current phase
+# Completed rotational dynamics phase
 
 ## Milestone 5 - Rigid-body rotational dynamics
 
-**Status: IN PROGRESS**
+**Status: COMPLETE**
 
 Theory:
 
@@ -336,8 +336,8 @@ Implemented in `sac::dynamics` (library target `sac_dynamics`):
 - [x] Torque-free angular-rate derivative as the zero-torque case of Euler's equations
 - [x] Solve the angular-acceleration system with Eigen's LLT Cholesky factorization
 - [x] Dedicated `test_rigid_body` executable integrated with CTest
-- [ ] Coupled attitude + angular-rate state (unit `q_BI` and body-frame `omega_B`)
-- [ ] Coupled state derivative using the existing quaternion and angular-rate derivatives
+- [x] Coupled attitude + angular-rate state (`RigidBodyState`: unit `q_BI` and body-frame `omega_B`)
+- [x] Coupled state derivative: `stateDerivative()` returns a `RigidBodyStateDerivative` using the existing quaternion and angular-rate derivatives
 
 Validation:
 
@@ -350,8 +350,9 @@ Validation:
 - [x] Instantaneous conservation of inertial angular momentum and rotational kinetic energy in torque-free motion
 - [x] Mechanical power balance with an applied torque
 - [x] Invalid input rejection for the public dynamics functions
-- [x] All three CTest executables pass, including 30 rigid-body tests
-- [ ] Validate the coupled state derivative
+- [x] Coupled state derivative for a stationary rigid body, torque-free spherical and asymmetric bodies, and torque applied from rest
+- [x] Rejection of invalid attitude, inertia, angular velocity and torque through the coupled derivative
+- [x] All three CTest executables pass, including 38 rigid-body tests
 
 Scope note: conservation laws have been checked at the differential level. Time integration of torque-free and forced motion, and verification of conservation along simulated trajectories, belong in Milestone 6.
 
@@ -359,9 +360,11 @@ Numerical follow-up: the current triangle-inequality check uses a strict floatin
 
 ---
 
+# Next phase
+
 ## Milestone 6 - Numerical propagation
 
-**Status: PLANNED**
+**Status: NEXT**
 
 Topics:
 
@@ -369,23 +372,26 @@ Topics:
 - RK4
 - Step-size sensitivity
 - Local/global numerical error
-- Quaternion renormalization policy
+- Quaternion renormalization policy, including intermediate RK4 stages and the unit-attitude precondition of `stateDerivative()`
 
 Expected implementation:
 
 - [ ] Time integration interface for the coupled attitude and angular-rate state
-- [ ] Euler integrator
+- [ ] Forward Euler integrator for the coupled state, with explicit attitude normalization policy
 - [ ] RK4 integrator
 - [ ] Simulation loop for torque-free and forced rigid-body motion
 - [ ] CSV output for Python analysis
 
 Validation:
 
-- [ ] Numerical vs analytical solutions
+- [ ] Numerical vs analytical constant-body-rate attitude trajectories
+- [ ] Verify convergence with timestep refinement for both integrators
 - [ ] Error vs timestep
 - [ ] Quaternion norm drift and renormalization behavior
 - [ ] Inertial angular momentum and rotational kinetic energy conservation along torque-free trajectories
-- [ ] Python plots
+- [ ] Python plots (attitude, angular rate, norm, energy and inertial angular momentum)
+
+Build cleanup: `sac_dynamics` currently also lists `src/attitude/Quaternion.cpp` as a source while linking `sac_attitude`. Remove the redundant source entry so that quaternion implementations are compiled only in the attitude library.
 
 Planned release:
 
@@ -485,10 +491,10 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Complete Milestone 5 by coupling attitude kinematics and rotational dynamics.
+Begin Milestone 6: numerical propagation of the coupled rigid-body state.
 
-1. Define the coupled state: unit `q_BI` and body-frame `omega_B`.
-2. Define its derivative: quaternion derivative and angular acceleration.
-3. Implement the coupled derivative by reusing `Quaternion::derivative()` and `angularVelocityDerivative()`.
-4. Validate the coupled derivative with known physical cases and invalid inputs.
-5. Move to general numerical propagation (Euler and RK4) in Milestone 6.
+1. Study the initial-value problem and the forward Euler method, including local and global discretization error.
+2. Define a fixed-step integration interface for `RigidBodyState` using `stateDerivative()` and a clearly documented quaternion normalization policy.
+3. Implement and test forward Euler, using the analytical constant-body-rate propagator as a reference.
+4. Implement RK4, addressing the unit-attitude requirement at intermediate stages and validating its convergence order.
+5. Build a simulation loop and CSV export; use Python to visualize the trajectories, compare the integrators, and check conservation laws over time.

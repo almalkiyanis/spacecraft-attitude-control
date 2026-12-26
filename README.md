@@ -4,7 +4,7 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** early development. Attitude representations, differential attitude kinematics (DCM and quaternion) and analytical constant-body-rate propagation are implemented and unit-tested. Next up: rigid-body rotational dynamics, then numerical integration. See the [roadmap](docs/ROADMAP.md).
+> **Status:** early development. Attitude representations, differential attitude kinematics (DCM and quaternion) and analytical constant-body-rate propagation are implemented and unit-tested. The rigid-body dynamics module is implemented and unit-tested at the differential level. Next up: coupled attitude and angular-rate state, then numerical integration. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -13,6 +13,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 - **Explicit, documented conventions.** Frames, passive vs active rotations, Hamilton scalar-first quaternions, angular velocity and quaternion kinematics are all defined in [`docs/conventions.md`](docs/conventions.md). Every function follows that document.
 - **Validation first.** Tests check mathematical properties (orthogonality, `det(R) = +1`, norm preservation, non-commutativity, double cover), not only hand-picked values.
 - **Verified attitude kinematics.** DCM and quaternion derivatives are tested against finite differences at non-identity attitudes. Analytical constant-rate propagation is checked against rotation matrices, norm preservation, time composition and reversibility.
+- **Validated rotational dynamics.** Inertia-tensor validation, angular momentum, rotational kinetic energy and Euler's rigid-body equations are implemented in a separate dynamics module. Cholesky factorization solves the angular-acceleration system without explicitly inverting the inertia tensor.
 - **Industry-style tooling.** Eigen, CMake, GoogleTest and CTest.
 
 ---
@@ -27,7 +28,8 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | `q_BI` | `v_B = q_BI ⊗ v_I ⊗ q_BI*` (mirrors `R_BI`) |
 | Angular velocity | `ω_B`: body rate relative to `I`, expressed in `B` (what a gyro measures) |
 | Kinematics | `Ṙ_BI = -[ω_B]× R_BI`, `q̇_BI = -½ (0, ω_B) ⊗ q_BI` |
-| Units | Radians internally; degrees only at user-facing I/O |
+| Dynamics | `I_B ω̇_B = τ_B - ω_B × (I_B ω_B)`, with constant body-frame inertia about the center of mass |
+| Units | SI units internally (radians, seconds, kg·m², N·m); degrees only at user-facing I/O |
 
 `q` and `-q` represent the same attitude. Attitude comparisons account for this explicitly; future control laws must do likewise. Full details and derivations are in [`docs/conventions.md`](docs/conventions.md).
 
@@ -42,7 +44,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 2 | Quaternion algebra: Hamilton product, conjugate, inverse, normalization | ✅ Complete |
 | 3 | Representation conversions: quaternion ↔ rotation matrix, axis-angle, Euler angles | ✅ Complete |
 | 4 | Attitude kinematics: DCM/quaternion derivatives, analytical constant-body-rate propagation | ✅ Complete |
-| 5 | Rigid-body dynamics: Euler equations, torque-free motion | ⏳ Next |
+| 5 | Rigid-body dynamics: Euler equations, torque-free motion and coupled state | 🟡 In progress |
 | 6 | Numerical propagation: Euler, RK4, CSV output, Python plots | ⏳ Planned |
 | — | Environment & sensors · TRIAD / QUEST · EKF / MEKF · reaction wheels & magnetorquers · PD / B-dot / LQR · closed-loop & Monte Carlo | ⏳ Later phases |
 
@@ -50,14 +52,19 @@ Milestone 3 is complete: bidirectional quaternion/rotation-matrix and quaternion
 
 Milestone 4 is complete: `rotationMatrixDerivative()`, `Quaternion::derivative()` and `Quaternion::propagateConstantRate()` implement the passive attitude kinematics. Tests cover zero rate and zero time step, tangent-space orthogonality, derivative magnitude, finite-difference consistency, invalid inputs, analytical propagation, composition and reversibility. State coupling and general-purpose numerical integrators are reserved for Milestones 5 and 6.
 
+Milestone 5 progress: `isValidInertiaTensor()`, `angularMomentum()`, `rotationalKineticEnergy()` and `angularVelocityDerivative()` are implemented in `sac::dynamics`. The 30 new rigid-body unit tests cover valid and invalid inertia tensors, diagonal and non-diagonal dynamics, principal-axis and spherical-inertia cases, torque and gyroscopic coupling, instantaneous conservation laws and the mechanical power balance. All three CTest executables pass. The coupled state is the next step; trajectory-level validation awaits numerical propagation.
+
 ---
 
 ## Repository layout
 
 ```
-include/sac/attitude/   Public headers (Rotation.hpp, Quaternion.hpp)
-src/attitude/           Implementations
-tests/attitude/         GoogleTest unit tests
+include/sac/attitude/   Attitude representation and kinematics headers
+include/sac/dynamics/   Rigid-body rotational dynamics header (RigidBody.hpp)
+src/attitude/           Attitude implementations
+src/dynamics/           Rigid-body dynamics implementation
+tests/attitude/         Rotation and quaternion unit tests
+tests/dynamics/         Rigid-body dynamics unit tests
 docs/conventions.md     Mathematical and physical conventions
 docs/ROADMAP.md         Milestones, validation plan and learning resources
 ```

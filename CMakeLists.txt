@@ -47,3 +47,33 @@ target_link_libraries(test_quaternion PRIVATE
 )
 
 add_test(NAME test_quaternion COMMAND test_quaternion)
+
+
+
+# --- library: sac_dynamics ------------------------------------------------
+
+add_library(sac_dynamics
+    src/dynamics/RigidBody.cpp
+)
+
+target_include_directories(sac_dynamics PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(sac_dynamics PUBLIC
+    Eigen3::Eigen
+)
+
+# --- tests: test_rigid_body ------------------------------------------------
+
+add_executable(test_rigid_body
+    tests/dynamics/test_rigid_body.cpp
+)
+
+target_link_libraries(test_rigid_body PRIVATE
+    sac_dynamics
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(NAME test_rigid_body COMMAND test_rigid_body)

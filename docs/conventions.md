@@ -294,4 +294,27 @@ With an applied torque, the rotational power balance is
 
     dT/dt = H_B dot omega_dot_B = tau_B dot omega_B
 
-These properties are tested at the instantaneous derivative level. Conservation over finite time intervals depends on the integration method and will be validated during numerical propagation. The current dynamics functions do not themselves integrate the coupled attitude and angular-rate state.
+These properties are tested at the instantaneous derivative level. Conservation over finite time intervals depends on the integration method and will be validated during numerical propagation. The current dynamics functions evaluate instantaneous derivatives; they do not advance the state in time.
+
+### Coupled attitude and angular-rate state
+
+The differential state of the rigid body is represented by
+
+    x = (q_BI, omega_B)
+
+where q_BI is a unit quaternion and omega_B is the angular velocity resolved in B. The state has seven stored scalar components subject to one unit-norm constraint, giving six independent degrees of freedom.
+
+Its coupled derivative is
+
+    q_BI_dot = -0.5 (0, omega_B) ⊗ q_BI
+    I_B omega_B_dot = tau_B - omega_B x (I_B omega_B)
+
+In the C++ API (`sac::dynamics`):
+
+- `RigidBodyState` stores `q_BI` and `omega_B`.
+- `RigidBodyStateDerivative` stores `q_BI_dot` and `omega_B_dot`. The quaternion derivative is a general quaternion tangent to the unit sphere at a unit attitude; it is not an attitude itself.
+- `stateDerivative(inertia_B, state, torque_B)` evaluates both equations by reusing `Quaternion::derivative()` and `angularVelocityDerivative()`. It inherits their validation and exception behavior.
+
+The attitude must be unit norm within the quaternion API's tolerance. The aggregate state type itself does not enforce the constraint at construction; the derivative function validates it. This distinction is important for numerical propagation: finite steps and intermediate integration stages can leave the unit sphere. Milestone 6 must define how to handle those stages consistently before evaluating the derivative, and how to normalize the propagated attitude without normalizing its derivative.
+
+The coupled derivative is tested for zero motion, torque-free motion with spherical and asymmetric inertia, applied torque from rest, and invalid inputs. The returned derivatives describe instantaneous evolution; neither the derivative function nor the state structures implement finite-time integration.

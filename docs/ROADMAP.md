@@ -360,38 +360,54 @@ Numerical follow-up: the current triangle-inequality check uses a strict floatin
 
 ---
 
-# Next phase
+# Current phase
 
 ## Milestone 6 - Numerical propagation
 
-**Status: NEXT**
+**Status: IN PROGRESS (Euler and RK4 implementations complete)**
 
 Topics:
 
-- Euler integration
-- RK4
-- Step-size sensitivity
-- Local/global numerical error
+- Initial-value problems and forward Euler integration
+- Classical fourth-order Runge-Kutta (RK4)
+- Step-size sensitivity, local truncation error and global error
 - Quaternion renormalization policy, including intermediate RK4 stages and the unit-attitude precondition of `stateDerivative()`
+- Trajectory-level validation and conservation diagnostics (pending)
 
-Expected implementation:
+Implemented in `sac::propagation` (library target `sac_propagation`):
 
-- [ ] Time integration interface for the coupled attitude and angular-rate state
-- [ ] Forward Euler integrator for the coupled state, with explicit attitude normalization policy
-- [ ] RK4 integrator
+- [x] Fixed-step integration interface for the coupled attitude and angular-rate state
+- [x] Forward Euler: `eulerStep()`, with final attitude normalization
+- [x] Fourth-order Runge-Kutta: `rk4Step()`, with normalized intermediate and final attitudes
+- [x] Reuse `stateDerivative()` for the coupled dynamics; do not normalize quaternion derivatives
+- [x] Finite signed timesteps, with zero timestep returning the validated input state
+- [x] Inertia and body-frame torque held constant during each integration step
+- [x] Dedicated `test_integrator` executable integrated with CTest (11 Euler tests and 11 RK4 tests)
 - [ ] Simulation loop for torque-free and forced rigid-body motion
 - [ ] CSV output for Python analysis
 
 Validation:
 
-- [ ] Numerical vs analytical constant-body-rate attitude trajectories
-- [ ] Verify convergence with timestep refinement for both integrators
-- [ ] Error vs timestep
-- [ ] Quaternion norm drift and renormalization behavior
+- [x] Stationary state and zero timestep for both integrators
+- [x] Known normalized Euler constant-rate update and acceleration from rest
+- [x] RK4 agreement with analytical constant-body-rate and principal-axis constant-torque solutions
+- [x] Unit quaternion checks in single-step cases
+- [x] First-order Euler and fourth-order RK4 attitude convergence in the constant-torque benchmark
+- [x] RK4 attitude coefficient error less than 1/1000 of Euler's error at the same timestep in the tested scenario
+- [x] Invalid inertia, non-unit initial attitude, non-finite timestep, angular velocity and torque rejected by both integrators
+- [x] Euler final angular-rate overflow rejection
+- [x] All four CTest executables passing, as reported after the RK4 implementation
+- [ ] Multi-step constant-body-rate trajectories against the analytical propagator
+- [ ] Systematic error vs timestep study and Python convergence plots
+- [ ] Quaternion norm behavior along simulated trajectories
 - [ ] Inertial angular momentum and rotational kinetic energy conservation along torque-free trajectories
 - [ ] Python plots (attitude, angular rate, norm, energy and inertial angular momentum)
 
-Build cleanup: `sac_dynamics` currently also lists `src/attitude/Quaternion.cpp` as a source while linking `sac_attitude`. Remove the redundant source entry so that quaternion implementations are compiled only in the attitude library.
+Convergence benchmark: spherical inertia `4 Id_3`, identity initial attitude, zero initial angular velocity and constant body-frame torque `(0, 0, 4)` N m. At 1 s, the analytical attitude is `(cos(0.25), 0, 0, -sin(0.25))`. Euler's timestep refinement from 0.1 s to 0.05 s gives an error ratio near 2; RK4 refinement from 0.2 s to 0.1 s gives a ratio near 16. The tests compare coefficient-space errors with the analytical quaternion, not angular errors in radians.
+
+Numerical follow-up: both integrators reject a non-finite final angular velocity. RK4 intermediate numerical failures may currently surface as input-validation exceptions inherited from the dynamics/quaternion APIs. Consistent classification of intermediate arithmetic failures and additional overflow tests remain a robustness improvement.
+
+Build cleanup: the redundant quaternion source has been removed from `sac_dynamics`; it links `sac_attitude` instead. The new propagation library links `sac_dynamics`.
 
 Planned release:
 
@@ -491,10 +507,9 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Begin Milestone 6: numerical propagation of the coupled rigid-body state.
+Continue Milestone 6: move from validated individual integration steps to complete simulated trajectories.
 
-1. Study the initial-value problem and the forward Euler method, including local and global discretization error.
-2. Define a fixed-step integration interface for `RigidBodyState` using `stateDerivative()` and a clearly documented quaternion normalization policy.
-3. Implement and test forward Euler, using the analytical constant-body-rate propagator as a reference.
-4. Implement RK4, addressing the unit-attitude requirement at intermediate stages and validating its convergence order.
-5. Build a simulation loop and CSV export; use Python to visualize the trajectories, compare the integrators, and check conservation laws over time.
+1. Design a simulation loop that advances a `RigidBodyState` using the existing Euler or RK4 integrator over a specified time interval.
+2. Run torque-free and forced scenarios and record time, attitude and body-frame angular velocity.
+3. Export the trajectory and derived diagnostics to CSV for Python analysis.
+4. Compare trajectories with analytical solutions; plot attitude, angular velocity, quaternion norm, rotational kinetic energy and inertial angular momentum. Quantify discretization error and conservation drift before closing the milestone.

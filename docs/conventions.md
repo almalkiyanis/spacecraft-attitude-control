@@ -177,12 +177,12 @@ Thus q_dot is tangent to S^3, rather than itself lying on S^3. By multiplicativi
 
 for a unit attitude quaternion. At zero rate, q_dot is the zero quaternion, while q remains unchanged. These properties and the DCM/quaternion kinematics agreement are covered by unit tests, including centered finite differences at non-identity attitudes.
 
-A forward Euler step in coefficient space illustrates why a future numerical integrator must handle the unit constraint:
+A forward Euler step in coefficient space illustrates why a numerical integrator must handle the unit constraint:
 
     q_next = q + dt q_dot
     ||q_next||^2 = 1 + dt^2 ||q_dot||^2
 
-in exact arithmetic for a unit q. Forward Euler leaves S^3 for a nonzero derivative and nonzero time step. Numerical norm drift, renormalization and general time integration are addressed in Milestone 6.
+in exact arithmetic for a unit q. Forward Euler leaves S^3 for a nonzero derivative and nonzero time step. The numerical integrators described below therefore normalize propagated attitudes.
 
 ### Analytical constant-body-rate propagation
 
@@ -315,6 +315,58 @@ In the C++ API (`sac::dynamics`):
 - `RigidBodyStateDerivative` stores `q_BI_dot` and `omega_B_dot`. The quaternion derivative is a general quaternion tangent to the unit sphere at a unit attitude; it is not an attitude itself.
 - `stateDerivative(inertia_B, state, torque_B)` evaluates both equations by reusing `Quaternion::derivative()` and `angularVelocityDerivative()`. It inherits their validation and exception behavior.
 
-The attitude must be unit norm within the quaternion API's tolerance. The aggregate state type itself does not enforce the constraint at construction; the derivative function validates it. This distinction is important for numerical propagation: finite steps and intermediate integration stages can leave the unit sphere. Milestone 6 must define how to handle those stages consistently before evaluating the derivative, and how to normalize the propagated attitude without normalizing its derivative.
+The attitude must be unit norm within the quaternion API's tolerance. The aggregate state type itself does not enforce the constraint at construction; the derivative function validates it. This distinction is important for numerical propagation: finite steps and intermediate integration stages can leave the unit sphere. The numerical integrators handle those stages using the normalization policy below, without normalizing derivatives.
 
 The coupled derivative is tested for zero motion, torque-free motion with spherical and asymmetric inertia, applied torque from rest, and invalid inputs. The returned derivatives describe instantaneous evolution; neither the derivative function nor the state structures implement finite-time integration.
+
+## Numerical propagation
+
+### Fixed-step interface and assumptions
+
+`sac::propagation::eulerStep(inertia_B, state, torque_B, dt)` and `sac::propagation::rk4Step(inertia_B, state, torque_B, dt)` return a new `RigidBodyState`. Both integrate the same coupled equations and reuse `stateDerivative()`. Inertia is constant in B and the supplied torque is held constant in body-frame components over the step; a constant inertial-frame torque is not generally constant in B.
+
+Time is measured in seconds. A finite signed dt is accepted; dt = 0 returns the original state after evaluating the initial derivative and validating its inputs. For backward propagation, negative dt integrates the same model backwards under its stated torque assumption.
+
+### Forward Euler
+
+Let x_n = (q_n, omega_n), h = dt, and f(x) be the coupled derivative with fixed inertia and torque. Forward Euler evaluates k_1 = f(x_n) and computes
+
+    q_next = normalize(q_n + h k_1.q_BI_dot)
+    omega_next = omega_n + h k_1.omega_B_dot
+
+Quaternion addition here means component-wise addition, not Hamilton multiplication. Both increments use the same initial state. The local truncation error is O(h^2) and the global error is O(h) for a smooth problem over a fixed time interval.
+
+### Fourth-order Runge-Kutta and intermediate attitudes
+
+RK4 combines four derivative evaluations at the initial, two midpoint and final stage states. Because `stateDerivative()` requires a unit attitude, define the normalized evaluation extension
+
+    F(x) = f(normalize(q), omega)
+
+for a state x = (q, omega) with nonzero quaternion coefficients. It agrees with the physical derivative on the unit sphere. The implementation evaluates
+
+    k_1 = f(x_n)
+    k_2 = F(x_n + (h/2) k_1)
+    k_3 = F(x_n + (h/2) k_2)
+    k_4 = F(x_n + h k_3)
+
+and computes the unprojected weighted update
+
+    x_raw = x_n + (h/6) (k_1 + 2 k_2 + 2 k_3 + k_4)
+
+Increment arithmetic is component-wise for both quaternion and angular velocity. Each stage starts from x_n; the normalized stage is used for derivative evaluation, not as the base state for the next increment. The returned state uses normalize(q_raw) and omega_raw.
+
+The initial attitude is validated, not silently repaired. Intermediate RK4 attitudes and final Euler/RK4 attitudes are normalized; quaternion derivatives and weighted derivative increments are never normalized. For a smooth extension near the exact unit-quaternion trajectory, RK4 retains local error O(h^5) and global error O(h^4), with final normalization preserving the order. Norm preservation does not imply exact attitude dynamics, angular momentum or energy conservation.
+
+### Validation and numerical limitations
+
+The step functions reject non-finite dt and inherit input validation from the coupled derivative. Both check the final angular velocity for finite components and throw `std::runtime_error` otherwise. Numerical failures in intermediate RK4 stages or quaternion normalization may currently propagate exceptions from the underlying APIs; consistent classification and dedicated intermediate-overflow tests remain future work.
+
+A principal-axis constant-torque benchmark uses spherical inertia 4 Id_3, torque (0, 0, 4) N m, an identity initial attitude and zero initial body rate:
+
+    omega_B(t) = (0, 0, t)
+    theta(t) = t^2 / 2
+    q_BI(t) = (cos(t^2 / 4), 0, 0, -sin(t^2 / 4))
+
+The one-second timestep-refinement tests verify attitude coefficient-error ratios near 2 for Euler and 16 for RK4 when the timestep is halved. At dt = 0.1 s, the RK4 attitude coefficient error is less than 1/1000 of the Euler error for this benchmark. These errors compare nearby quaternions following the same continuous sign from the initial attitude. For general attitude comparisons, account for double cover as documented above.
+
+Trajectory-level validation is still pending: quaternion norm behavior, inertial angular momentum and rotational kinetic energy drift over time, and numerical error as a function of step size. Neither numerical integrator is inherently energy- or momentum-preserving.

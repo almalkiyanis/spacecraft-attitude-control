@@ -54,7 +54,6 @@ add_test(NAME test_quaternion COMMAND test_quaternion)
 
 add_library(sac_dynamics
     src/dynamics/RigidBody.cpp
-    src/attitude/Quaternion.cpp
 )
 
 target_include_directories(sac_dynamics PUBLIC
@@ -80,3 +79,33 @@ target_link_libraries(test_rigid_body PRIVATE
 )
 
 add_test(NAME test_rigid_body COMMAND test_rigid_body)
+
+# --- library: sac_propagation ------------------------------------------------
+
+add_library(sac_propagation
+    src/propagation/Integrator.cpp
+)
+
+target_include_directories(sac_propagation PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(sac_propagation PUBLIC
+    Eigen3::Eigen
+    sac_dynamics
+)
+
+
+# --- tests: test_integrator ------------------------------------------------
+
+add_executable(test_integrator
+    tests/propagation/test_integrator.cpp
+)
+
+target_link_libraries(test_integrator PRIVATE
+    sac_propagation
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(NAME test_integrator COMMAND test_integrator)

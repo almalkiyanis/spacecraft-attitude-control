@@ -12,6 +12,7 @@ const double kPi = std::acos(-1.0);
 
 namespace sac::dynamics {
 
+using sac::attitude::Quaternion;
 // --- Inertia tensor validation --------------------------------------------
 
 bool isValidInertiaTensor(const Eigen::Matrix3d& inertia_B) {
@@ -104,10 +105,27 @@ Eigen::Vector3d angularVelocityDerivative(
     }
 
     const Eigen::Vector3d rhs = torque_B - omega_B.cross(H_B);
-    const Eigen::Vector3d omega_B_der = solver.solve(rhs);
+    const Eigen::Vector3d omega_B_dot = solver.solve(rhs);
 
-    return omega_B_der;
+    return omega_B_dot;
 }
+
+// --- Coupled state dynamics ------------------------------------------------
+
+RigidBodyStateDerivative stateDerivative(
+    const Eigen::Matrix3d& inertia_B,
+    const RigidBodyState& state,
+    const Eigen::Vector3d& torque_B
+) {
+    const Quaternion q_BI_dot =
+        state.q_BI.derivative(state.omega_B);
+
+    const Eigen::Vector3d omega_B_dot =
+        angularVelocityDerivative(inertia_B, state.omega_B, torque_B);
+
+    return RigidBodyStateDerivative{q_BI_dot, omega_B_dot};
+}
+
 
 
 } // namespace sac::dynamics

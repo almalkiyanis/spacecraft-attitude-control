@@ -54,6 +54,7 @@ add_test(NAME test_quaternion COMMAND test_quaternion)
 
 add_library(sac_dynamics
     src/dynamics/RigidBody.cpp
+    src/attitude/Quaternion.cpp
 )
 
 target_include_directories(sac_dynamics PUBLIC
@@ -62,7 +63,9 @@ target_include_directories(sac_dynamics PUBLIC
 
 target_link_libraries(sac_dynamics PUBLIC
     Eigen3::Eigen
+    sac_attitude
 )
+
 
 # --- tests: test_rigid_body ------------------------------------------------
 

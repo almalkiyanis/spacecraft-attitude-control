@@ -772,10 +772,10 @@ TEST(Quaternion, DerivativeNormMatchesHalfAngularSpeed) {
     const Quaternion q = Quaternion(2.0, -0.5, 0.0, 0.0).normalized();
     const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
 
-    const double q_der_norm = q.derivative(omega_B).norm();
+    const double q_dot_norm = q.derivative(omega_B).norm();
     const double half_omega_B_norm = omega_B.stableNorm() / 2;
     
-    EXPECT_NEAR(q_der_norm, half_omega_B_norm , kTol);
+    EXPECT_NEAR(q_dot_norm, half_omega_B_norm , kTol);
 }
 
 TEST(Quaternion, DerivativeMatchesFiniteDifference) {
@@ -787,10 +787,10 @@ TEST(Quaternion, DerivativeMatchesFiniteDifference) {
     const Quaternion q_p = Quaternion::fromAxisAngle(u,-omega_B.norm() * h)* q;
     const Quaternion q_m = Quaternion::fromAxisAngle(u, omega_B.norm() * h)* q;
 
-    const Quaternion q_der = q.derivative(omega_B);
-    const Quaternion q_num_der = Quaternion((q_p.coeffs()- q_m.coeffs()) / (2 * h));
+    const Quaternion q_dot = q.derivative(omega_B);
+    const Quaternion q_num_dot = Quaternion((q_p.coeffs()- q_m.coeffs()) / (2 * h));
 
-    EXPECT_TRUE(q_num_der.isApprox(q_der, 1e-8));
+    EXPECT_TRUE(q_num_dot.isApprox(q_dot, 1e-8));
 }
 
 TEST(Quaternion, DerivativeFromNonUnitQuaternionThrows) {
@@ -834,18 +834,18 @@ TEST(Quaternion, QuaternionAndMatrixDerivativesAreConsistent) {
     const Quaternion q = Quaternion(2.0, -0.5, 3.0, -5.0).normalized();
     const Eigen::Vector3d omega_B(0.3, -0.5, 0.8);
     
-    const Quaternion q_der = q.derivative(omega_B);
+    const Quaternion q_dot = q.derivative(omega_B);
 
     const Quaternion q_p = 
-        Quaternion(q.coeffs() + h * q_der.coeffs()).normalized();
+        Quaternion(q.coeffs() + h * q_dot.coeffs()).normalized();
     const Quaternion q_m = 
-        Quaternion(q.coeffs() - h * q_der.coeffs()).normalized();
+        Quaternion(q.coeffs() - h * q_dot.coeffs()).normalized();
 
-    const Eigen::Matrix3d R_der = rotationMatrixDerivative(q.toRotationMatrix(), omega_B);
+    const Eigen::Matrix3d R_dot = rotationMatrixDerivative(q.toRotationMatrix(), omega_B);
 
-    const Eigen::Matrix3d R_num_der = (q_p.toRotationMatrix() - q_m.toRotationMatrix()) / (2 * h);
+    const Eigen::Matrix3d R_num_dot = (q_p.toRotationMatrix() - q_m.toRotationMatrix()) / (2 * h);
 
-    EXPECT_TRUE(R_der.isApprox(R_num_der, 1e-8));
+    EXPECT_TRUE(R_dot.isApprox(R_num_dot, 1e-8));
 
 
 }

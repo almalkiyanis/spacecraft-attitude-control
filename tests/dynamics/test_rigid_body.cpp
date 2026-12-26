@@ -18,11 +18,16 @@ using sac::attitude::axisAngleToRotationMatrix;
 using sac::attitude::eulerZYXToRotationMatrix;
 using sac::attitude::rotationMatrixToEulerZYX;
 using sac::attitude::rotationMatrixDerivative;
+using sac::dynamics::stateDerivative;
 
 using sac::dynamics::isValidInertiaTensor;
 using sac::dynamics::angularMomentum;
 using sac::dynamics::rotationalKineticEnergy;
 using sac::dynamics::angularVelocityDerivative;
+
+
+using sac::dynamics::RigidBodyState;
+using sac::dynamics::RigidBodyStateDerivative;
 
 namespace {
 constexpr double kTol = 1e-9;
@@ -347,10 +352,10 @@ TEST(RigidBody, TorqueFreeMotionConservesKineticEnergy) {
                   0.0,  0.0,  4.0;
     const Eigen::Vector3d omega_B(1.0, 2.0, 3.0);
     const Eigen::Vector3d torque_B(0.0, 0.0, 0.0);
-    const double T_der = angularMomentum(inertia_B, omega_B).dot(
+    const double T_dot = angularMomentum(inertia_B, omega_B).dot(
         angularVelocityDerivative(inertia_B, omega_B, torque_B));
 
-    EXPECT_NEAR(T_der, 0.0, kTol);
+    EXPECT_NEAR(T_dot, 0.0, kTol);
 }
 
 TEST(RigidBody, TorqueFreeMotionConservesInertialAngularMomentum) {
@@ -361,10 +366,10 @@ TEST(RigidBody, TorqueFreeMotionConservesInertialAngularMomentum) {
     const Eigen::Vector3d omega_B(1.0, 2.0, 3.0);
     const Eigen::Vector3d torque_B(0.0, 0.0, 0.0);
 
-    const Eigen::Vector3d omega_B_der = angularVelocityDerivative(inertia_B, omega_B, torque_B);
+    const Eigen::Vector3d omega_B_dot = angularVelocityDerivative(inertia_B, omega_B, torque_B);
     const Eigen::Vector3d H_B = angularMomentum(inertia_B, omega_B);
 
-    const Eigen::Vector3d result = inertia_B * omega_B_der + omega_B.cross(H_B);
+    const Eigen::Vector3d result = inertia_B * omega_B_dot + omega_B.cross(H_B);
     EXPECT_TRUE(result.isZero(kTol));
 }
 
@@ -376,11 +381,11 @@ TEST(RigidBody, AppliedTorqueSatisfiesPowerBalance) {
     const Eigen::Vector3d omega_B(1.0, 2.0, 3.0);
     const Eigen::Vector3d torque_B(1.2, -3.0, 5.0);
 
-    const Eigen::Vector3d omega_B_der = angularVelocityDerivative(inertia_B, omega_B, torque_B);
+    const Eigen::Vector3d omega_B_dot = angularVelocityDerivative(inertia_B, omega_B, torque_B);
     const Eigen::Vector3d H_B = angularMomentum(inertia_B, omega_B);
 
     const double rhs = torque_B.dot(omega_B);
-    const double lhs = omega_B_der.dot(H_B);
+    const double lhs = omega_B_dot.dot(H_B);
     
     EXPECT_NEAR(rhs, lhs, kTol);
 }
@@ -450,3 +455,175 @@ TEST(RigidBody, AngularVelocityDerivativeFromNonFiniteTorqueThrows) {
         std::invalid_argument
     );
 } 
+
+// --- stateDerivative() ------------------------------------------------------
+
+TEST(RigidBody, StationaryRigidBodyProducesZeroDerivative) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 2.0, 0.0, 0.0,
+                 0.0, 3.0, 0.0,
+                 0.0, 0.0, 4.0;
+    const Eigen::Vector3d omega_B = Eigen::Vector3d::Zero();
+    const Eigen::Vector3d torque_B = Eigen::Vector3d::Zero();
+
+    const RigidBodyStateDerivative state_dot = stateDerivative(
+        inertia_B,
+        RigidBodyState{q, omega_B},
+        torque_B
+    );
+
+    EXPECT_TRUE(state_dot.omega_B_dot.isZero(kTol));
+    EXPECT_TRUE(state_dot.q_BI_dot.coeffs().isZero(kTol));
+}
+
+TEST(RigidBody, TorqueFreeSphericalBodyProducesConstantAngularRate) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+    const Eigen::Vector3d omega_B(0.0, 0.0, 2.0);
+    const Eigen::Vector3d torque_B = Eigen::Vector3d::Zero();
+
+    const Quaternion q_dot_expected(0.5, 0.5, -0.5, -0.5);
+
+    const RigidBodyStateDerivative state_dot = stateDerivative(
+        inertia_B,
+        RigidBodyState{q, omega_B},
+        torque_B
+    );
+
+    EXPECT_TRUE(state_dot.omega_B_dot.isZero(kTol));
+    EXPECT_TRUE(state_dot.q_BI_dot.isApprox(q_dot_expected, kTol));
+}
+
+TEST(RigidBody, TorqueFreeAsymmetricBodyProducesCoupledDerivative) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 2.0, 0.0, 0.0,
+                 0.0, 3.0, 0.0,
+                 0.0, 0.0, 4.0;
+    const Eigen::Vector3d omega_B(1.0, 1.0, 0.0);
+    const Eigen::Vector3d torque_B = Eigen::Vector3d::Zero();
+
+    const Quaternion q_dot_expected(0.5, -0.5, 0.0, 0.0);
+    const Eigen::Vector3d omega_B_dot_expected(0.0, 0.0, -0.25);
+
+    const RigidBodyStateDerivative state_dot = stateDerivative(
+        inertia_B,
+        RigidBodyState{q, omega_B},
+        torque_B
+    );
+
+    EXPECT_TRUE(state_dot.omega_B_dot.isApprox(omega_B_dot_expected, kTol));
+    EXPECT_TRUE(state_dot.q_BI_dot.isApprox(q_dot_expected, kTol));
+}
+
+TEST(RigidBody, AppliedTorqueFromRestProducesAngularAcceleration) {
+    const Quaternion q(0.5, 0.5, 0.5, 0.5);
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 2.0, 0.0, 0.0,
+                 0.0, 3.0, 0.0,
+                 0.0, 0.0, 4.0;
+    const Eigen::Vector3d omega_B = Eigen::Vector3d::Zero();
+    const Eigen::Vector3d torque_B(2.0, 6.0, 12.0);
+
+    const Eigen::Vector3d omega_B_dot_expected(1.0, 2.0, 3.0);
+
+    const RigidBodyStateDerivative state_dot = stateDerivative(
+        inertia_B,
+        RigidBodyState{q, omega_B},
+        torque_B
+    );
+
+    EXPECT_TRUE(state_dot.omega_B_dot.isApprox(omega_B_dot_expected, kTol));
+    EXPECT_TRUE(state_dot.q_BI_dot.coeffs().isZero(kTol));
+}
+
+TEST(RigidBody, StateDerivativeFromNonUnitQuaternionThrows) {
+    const Eigen::Matrix3d inertia_B = Eigen::Matrix3d::Identity();
+    const Eigen::Vector3d torque_B(1.0, 2.0, 3.0);
+
+    const RigidBodyState state{
+        Quaternion(2.0, 0.0, 0.0, 0.0),
+        Eigen::Vector3d(1.0, 2.0, 3.0)
+    };
+
+    EXPECT_THROW(
+        stateDerivative(inertia_B, state, torque_B),
+        std::invalid_argument
+    );
+}
+
+TEST(RigidBody, StateDerivativeFromInvalidInertiaThrows) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 1.0, 0.0, 0.0,
+                 0.0, 2.0, 0.0,
+                 0.0, 0.0, 10.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d(1.0, 2.0, 3.0)
+    };
+
+    const Eigen::Vector3d torque_B(1.0, 2.0, 3.0);
+
+    EXPECT_THROW(
+        stateDerivative(inertia_B, state, torque_B),
+        std::invalid_argument
+    );
+}
+
+TEST(RigidBody, StateDerivativeFromNonFiniteAngularVelocityThrows) {
+    const Eigen::Matrix3d inertia_B = Eigen::Matrix3d::Identity();
+    const Eigen::Vector3d torque_B(1.0, 2.0, 3.0);
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    const RigidBodyState stateNaN{
+        Quaternion::Identity(),
+        Eigen::Vector3d(nan, 2.0, 3.0)
+    };
+
+    const RigidBodyState stateInf{
+        Quaternion::Identity(),
+        Eigen::Vector3d(1.0, inf, 3.0)
+    };
+
+    EXPECT_THROW(
+        stateDerivative(inertia_B, stateNaN, torque_B),
+        std::invalid_argument
+    );
+
+    EXPECT_THROW(
+        stateDerivative(inertia_B, stateInf, torque_B),
+        std::invalid_argument
+    );
+}
+
+TEST(RigidBody, StateDerivativeFromNonFiniteTorqueThrows) {
+    const Eigen::Matrix3d inertia_B = Eigen::Matrix3d::Identity();
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d(1.0, 2.0, 3.0)
+    };
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+
+    const Eigen::Vector3d torqueNaN(nan, 2.0, 3.0);
+    const Eigen::Vector3d torqueInf(1.0, inf, 3.0);
+
+    EXPECT_THROW(
+        stateDerivative(inertia_B, state, torqueNaN),
+        std::invalid_argument
+    );
+
+    EXPECT_THROW(
+        stateDerivative(inertia_B, state, torqueInf),
+        std::invalid_argument
+    );
+}

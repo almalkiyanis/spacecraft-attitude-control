@@ -312,33 +312,50 @@ Scope decision:
 
 ---
 
-# Next phase
+# Current phase
 
 ## Milestone 5 - Rigid-body rotational dynamics
 
-**Status: NEXT**
+**Status: IN PROGRESS**
 
 Theory:
 
-- Inertia tensor
-- Principal axes
-- Angular momentum
-- Rotational kinetic energy
-- Euler rigid-body equations
+- Inertia tensor and principal moments
+- Angular momentum about the center of mass
+- Rotational kinetic energy and mechanical power
+- Transport theorem and the Euler rigid-body equations
+- Torque-free motion and gyroscopic coupling
+- Cholesky factorization for symmetric positive-definite linear systems
 
-Expected implementation:
+Implemented in `sac::dynamics` (library target `sac_dynamics`):
 
-- [ ] Rigid-body parameters
-- [ ] Angular-rate dynamics
-- [ ] Torque-free propagation
+- [x] Inertia tensor validation: `isValidInertiaTensor()` (finite components, numerical symmetry, strictly positive principal moments and triangle inequalities)
+- [x] Body-frame angular momentum: `angularMomentum()`
+- [x] Rotational kinetic energy: `rotationalKineticEnergy()`
+- [x] Angular-rate dynamics: `angularVelocityDerivative()`
+- [x] Torque-free angular-rate derivative as the zero-torque case of Euler's equations
+- [x] Solve the angular-acceleration system with Eigen's LLT Cholesky factorization
+- [x] Dedicated `test_rigid_body` executable integrated with CTest
 - [ ] Coupled attitude + angular-rate state (unit `q_BI` and body-frame `omega_B`)
+- [ ] Coupled state derivative using the existing quaternion and angular-rate derivatives
 
 Validation:
 
-- [ ] Angular momentum conservation
-- [ ] Rotational kinetic energy conservation
-- [ ] Rotation about a principal axis
-- [ ] Spherical-inertia special case
+- [x] Valid diagonal, non-diagonal and planar inertia tensors
+- [x] Reject non-symmetric, singular, indefinite, physically impossible and non-finite inertia tensors
+- [x] Known angular momentum and kinetic energy values; quadratic scaling of energy
+- [x] Principal-axis rotation and spherical-inertia special case
+- [x] Known torque-free acceleration away from principal axes
+- [x] Applied torque alone and combined with gyroscopic coupling for non-diagonal inertia
+- [x] Instantaneous conservation of inertial angular momentum and rotational kinetic energy in torque-free motion
+- [x] Mechanical power balance with an applied torque
+- [x] Invalid input rejection for the public dynamics functions
+- [x] All three CTest executables pass, including 30 rigid-body tests
+- [ ] Validate the coupled state derivative
+
+Scope note: conservation laws have been checked at the differential level. Time integration of torque-free and forced motion, and verification of conservation along simulated trajectories, belong in Milestone 6.
+
+Numerical follow-up: the current triangle-inequality check uses a strict floating-point comparison. A scale-aware tolerance for near-planar tensors and consistent treatment of matrices accepted as approximately symmetric should be considered before relying on borderline inertia inputs.
 
 ---
 
@@ -359,7 +376,7 @@ Expected implementation:
 - [ ] Time integration interface for the coupled attitude and angular-rate state
 - [ ] Euler integrator
 - [ ] RK4 integrator
-- [ ] Simulation loop
+- [ ] Simulation loop for torque-free and forced rigid-body motion
 - [ ] CSV output for Python analysis
 
 Validation:
@@ -367,6 +384,7 @@ Validation:
 - [ ] Numerical vs analytical solutions
 - [ ] Error vs timestep
 - [ ] Quaternion norm drift and renormalization behavior
+- [ ] Inertial angular momentum and rotational kinetic energy conservation along torque-free trajectories
 - [ ] Python plots
 
 Planned release:
@@ -467,10 +485,10 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Begin Milestone 5: rigid-body rotational dynamics.
+Complete Milestone 5 by coupling attitude kinematics and rotational dynamics.
 
-1. Study the inertia tensor, angular momentum and rotational kinetic energy in the body frame.
-2. Derive Euler's rigid-body equation: `I_B omega'_B = tau_B - omega_B x (I_B omega_B)` for a constant body-frame inertia tensor.
-3. Implement and validate the angular-rate derivative, including torque-free motion and principal-axis cases.
-4. Define the coupled attitude and angular-rate state; reuse the quaternion derivative already implemented.
+1. Define the coupled state: unit `q_BI` and body-frame `omega_B`.
+2. Define its derivative: quaternion derivative and angular acceleration.
+3. Implement the coupled derivative by reusing `Quaternion::derivative()` and `angularVelocityDerivative()`.
+4. Validate the coupled derivative with known physical cases and invalid inputs.
 5. Move to general numerical propagation (Euler and RK4) in Milestone 6.

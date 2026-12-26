@@ -4,7 +4,7 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** early development. Attitude representations, differential attitude kinematics (DCM and quaternion) and analytical constant-body-rate propagation are implemented and unit-tested. The rigid-body dynamics module is implemented and unit-tested at the differential level. Next up: coupled attitude and angular-rate state, then numerical integration. See the [roadmap](docs/ROADMAP.md).
+> **Status:** early development. Attitude representations, differential attitude kinematics (DCM and quaternion) and analytical constant-body-rate propagation are implemented and unit-tested. The coupled rigid-body attitude and angular-rate dynamics are implemented and unit-tested at the differential level. Next up: numerical time integration and trajectory validation. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -44,15 +44,15 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 2 | Quaternion algebra: Hamilton product, conjugate, inverse, normalization | ✅ Complete |
 | 3 | Representation conversions: quaternion ↔ rotation matrix, axis-angle, Euler angles | ✅ Complete |
 | 4 | Attitude kinematics: DCM/quaternion derivatives, analytical constant-body-rate propagation | ✅ Complete |
-| 5 | Rigid-body dynamics: Euler equations, torque-free motion and coupled state | 🟡 In progress |
-| 6 | Numerical propagation: Euler, RK4, CSV output, Python plots | ⏳ Planned |
+| 5 | Rigid-body dynamics: Euler equations, torque-free motion and coupled state | ✅ Complete |
+| 6 | Numerical propagation: Euler, RK4, CSV output, Python plots | ⏳ Next |
 | — | Environment & sensors · TRIAD / QUEST · EKF / MEKF · reaction wheels & magnetorquers · PD / B-dot / LQR · closed-loop & Monte Carlo | ⏳ Later phases |
 
 Milestone 3 is complete: bidirectional quaternion/rotation-matrix and quaternion/axis-angle conversions, double-cover-aware attitude comparison (`Quaternion::representsSameRotation()`), and ZYX Euler-angle conversions. Unit tests cover round trips, quaternion/matrix composition, small-angle and near-180° cases, both Euler gimbal-lock configurations, non-canonical Euler inputs and invalid inputs. See the [conventions](docs/conventions.md) for the active/passive interpretation and canonical angle ranges.
 
 Milestone 4 is complete: `rotationMatrixDerivative()`, `Quaternion::derivative()` and `Quaternion::propagateConstantRate()` implement the passive attitude kinematics. Tests cover zero rate and zero time step, tangent-space orthogonality, derivative magnitude, finite-difference consistency, invalid inputs, analytical propagation, composition and reversibility. State coupling and general-purpose numerical integrators are reserved for Milestones 5 and 6.
 
-Milestone 5 progress: `isValidInertiaTensor()`, `angularMomentum()`, `rotationalKineticEnergy()` and `angularVelocityDerivative()` are implemented in `sac::dynamics`. The 30 new rigid-body unit tests cover valid and invalid inertia tensors, diagonal and non-diagonal dynamics, principal-axis and spherical-inertia cases, torque and gyroscopic coupling, instantaneous conservation laws and the mechanical power balance. All three CTest executables pass. The coupled state is the next step; trajectory-level validation awaits numerical propagation.
+Milestone 5 is complete: `isValidInertiaTensor()`, `angularMomentum()`, `rotationalKineticEnergy()` and `angularVelocityDerivative()` implement rigid-body dynamics in `sac::dynamics`. `RigidBodyState` combines a unit attitude quaternion with body-frame angular velocity, and `stateDerivative()` returns their coupled differential equations in `RigidBodyStateDerivative`. The 38 rigid-body unit tests cover inertia validation, known physical cases, gyroscopic coupling, instantaneous conservation laws, the mechanical power balance, coupled state derivatives and invalid inputs. All three CTest executables pass. Finite-time trajectory validation and numerical integration are the next milestone.
 
 ---
 

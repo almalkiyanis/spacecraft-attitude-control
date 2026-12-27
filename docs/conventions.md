@@ -367,6 +367,6 @@ A principal-axis constant-torque benchmark uses spherical inertia 4 Id_3, torque
     theta(t) = t^2 / 2
     q_BI(t) = (cos(t^2 / 4), 0, 0, -sin(t^2 / 4))
 
-The one-second timestep-refinement tests verify attitude coefficient-error ratios near 2 for Euler and 16 for RK4 when the timestep is halved. At dt = 0.1 s, the RK4 attitude coefficient error is less than 1/1000 of the Euler error for this benchmark. These errors compare nearby quaternions following the same continuous sign from the initial attitude. For general attitude comparisons, account for double cover as documented above.
+The one-second timestep-refinement tests verify attitude coefficient-error ratios near 2 for Euler and 16 for RK4 when the timestep is halved. At dt = 0.1 s, the RK4 attitude coefficient error is less than 1/100000 of the Euler error for this benchmark. These errors compare nearby quaternions following the same continuous sign from the initial attitude. For general attitude comparisons, account for double cover as documented above.
 
 Trajectory-level validation is still pending: quaternion norm behavior, inertial angular momentum and rotational kinetic energy drift over time, and numerical error as a function of step size. Neither numerical integrator is inherently energy- or momentum-preserving.

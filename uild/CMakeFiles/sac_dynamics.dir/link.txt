@@ -1,0 +1,2 @@
+/usr/bin/ar qc libsac_dynamics.a CMakeFiles/sac_dynamics.dir/src/dynamics/RigidBody.cpp.o
+/usr/bin/ranlib libsac_dynamics.a

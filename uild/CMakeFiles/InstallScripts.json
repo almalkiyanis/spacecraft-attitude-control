@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/yanis/projects/spacecraft-attitude-control/uild/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

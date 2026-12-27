@@ -408,7 +408,7 @@ TEST(Integrator, RK4IsMoreAccurateThanEuler) {
     const double errorEuler = (state_euler.q_BI.coeffs() - q_exact.coeffs()).stableNorm();
     const double errorRK4 = (state_rk4.q_BI.coeffs() - q_exact.coeffs()).stableNorm();
 
-    EXPECT_LT(errorRK4, errorEuler / 1000.0);
+    EXPECT_LT(errorRK4, errorEuler / 100000.0);
 }
 
 TEST(Integrator, RK4StepFromNonFiniteTimeStepThrows) {

@@ -1,0 +1,1 @@
+/usr/bin/c++ -Wl,--dependency-file=CMakeFiles/test_quaternion.dir/link.d CMakeFiles/test_quaternion.dir/tests/attitude/test_quaternion.cpp.o -o test_quaternion  libsac_attitude.a /usr/lib/x86_64-linux-gnu/libgtest.a /usr/lib/x86_64-linux-gnu/libgtest_main.a /usr/lib/x86_64-linux-gnu/libgtest.a

@@ -84,6 +84,7 @@ add_test(NAME test_rigid_body COMMAND test_rigid_body)
 
 add_library(sac_propagation
     src/propagation/Integrator.cpp
+    src/propagation/Simulator.cpp
 )
 
 target_include_directories(sac_propagation PUBLIC
@@ -109,3 +110,17 @@ target_link_libraries(test_integrator PRIVATE
 )
 
 add_test(NAME test_integrator COMMAND test_integrator)
+
+# --- tests: test_simulator ------------------------------------------------
+
+add_executable(test_simulator
+    tests/propagation/test_simulator.cpp
+)
+
+target_link_libraries(test_simulator PRIVATE
+    sac_propagation
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(NAME test_simulator COMMAND test_simulator)

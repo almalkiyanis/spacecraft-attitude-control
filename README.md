@@ -4,7 +4,7 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** numerical propagation in progress (Milestone 6). Attitude representations, attitude kinematics, coupled rigid-body dynamics and fixed-step Euler and RK4 integrators are implemented and unit-tested. Both integrators have been checked against analytical solutions and their expected convergence orders. Next up: multi-step simulation, CSV export and trajectory validation. See the [roadmap](docs/ROADMAP.md).
+> **Status:** numerical propagation in progress (Milestone 6). Attitude representations, attitude kinematics, coupled rigid-body dynamics and fixed-step Euler and RK4 integrators are implemented and unit-tested. Both integrators have been checked against analytical solutions and their expected convergence orders. A fixed-step simulator now produces complete timestamped trajectories with either method. Next up: CSV export, Python plots and conservation checks. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -15,6 +15,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 - **Verified attitude kinematics.** DCM and quaternion derivatives are tested against finite differences at non-identity attitudes. Analytical constant-rate propagation is checked against rotation matrices, norm preservation, time composition and reversibility.
 - **Validated rotational dynamics.** Inertia-tensor validation, angular momentum, rotational kinetic energy and Euler's rigid-body equations are implemented in a separate dynamics module. Cholesky factorization solves the angular-acceleration system without explicitly inverting the inertia tensor.
 - **Validated numerical propagation.** Forward Euler and fourth-order Runge-Kutta advance the coupled attitude and angular-rate state, with quaternion renormalization. Analytical benchmarks verify first- and fourth-order attitude convergence, respectively, and RK4's improved accuracy in the tested scenario.
+- **Trajectory simulation.** A selectable Euler/RK4 simulation loop returns the initial state and every propagated state, with timestamps in seconds. Tests verify sampling, zero-step behavior and a complete forced-motion trajectory against its analytical solution.
 - **Industry-style tooling.** Eigen, CMake, GoogleTest and CTest.
 
 ---
@@ -46,7 +47,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 3 | Representation conversions: quaternion ↔ rotation matrix, axis-angle, Euler angles | ✅ Complete |
 | 4 | Attitude kinematics: DCM/quaternion derivatives, analytical constant-body-rate propagation | ✅ Complete |
 | 5 | Rigid-body dynamics: Euler equations, torque-free motion and coupled state | ✅ Complete |
-| 6 | Numerical propagation: Euler, RK4, CSV output, Python plots | 🔄 In progress (integrators complete) |
+| 6 | Numerical propagation: Euler, RK4, simulation loop, CSV output, Python plots | 🔄 In progress (integrators and simulator complete) |
 | — | Environment & sensors · TRIAD / QUEST · EKF / MEKF · reaction wheels & magnetorquers · PD / B-dot / LQR · closed-loop & Monte Carlo | ⏳ Later phases |
 
 Milestone 3 is complete: bidirectional quaternion/rotation-matrix and quaternion/axis-angle conversions, double-cover-aware attitude comparison (`Quaternion::representsSameRotation()`), and ZYX Euler-angle conversions. Unit tests cover round trips, quaternion/matrix composition, small-angle and near-180° cases, both Euler gimbal-lock configurations, non-canonical Euler inputs and invalid inputs. See the [conventions](docs/conventions.md) for the active/passive interpretation and canonical angle ranges.
@@ -55,7 +56,9 @@ Milestone 4 is complete: `rotationMatrixDerivative()`, `Quaternion::derivative()
 
 Milestone 5 is complete: `isValidInertiaTensor()`, `angularMomentum()`, `rotationalKineticEnergy()` and `angularVelocityDerivative()` implement rigid-body dynamics in `sac::dynamics`. `RigidBodyState` combines a unit attitude quaternion with body-frame angular velocity, and `stateDerivative()` returns their coupled differential equations in `RigidBodyStateDerivative`. The 38 rigid-body unit tests cover inertia validation, known physical cases, gyroscopic coupling, instantaneous conservation laws, the mechanical power balance, coupled state derivatives and invalid inputs.
 
-Milestone 6 is in progress: `eulerStep()` and `rk4Step()` in `sac::propagation` advance the coupled state using a constant body-frame torque over each step. Euler normalizes the output attitude; RK4 also normalizes the intermediate attitudes before derivative evaluation. The 22 propagation tests cover stationary and zero-time states, analytical and known-step solutions, forced motion, timestep refinement, accuracy comparison and invalid inputs. The developer reported all four CTest executables passing after RK4 integration. A reusable simulation loop, CSV export and time-history conservation checks are still pending.
+Milestone 6 is in progress: `eulerStep()` and `rk4Step()` in `sac::propagation` advance the coupled state using a constant body-frame torque over each step. Euler normalizes the output attitude; RK4 also normalizes the intermediate attitudes before derivative evaluation. The 22 integrator tests cover stationary and zero-time states, analytical and known-step solutions, forced motion, timestep refinement, accuracy comparison and invalid inputs. At the same timestep of 0.1 s, RK4 has less than 1/100000 of Euler's attitude coefficient error in the tested constant-torque benchmark.
+
+The new `simulate()` function selects Euler or RK4 through `IntegrationMethod` and returns a `std::vector<SimulationSample>` containing the initial state and all subsequent propagated states. Nine simulator tests verify the sample count and timestamps, zero-step preservation, stationary trajectories, the complete analytical constant-torque trajectory, quaternion unit norm and input validation. The developer reported all five CTest executables passing after the simulator implementation (31 propagation tests in total). CSV export, Python visualization and broader trajectory-level conservation checks remain pending.
 
 ---
 
@@ -64,13 +67,13 @@ Milestone 6 is in progress: `eulerStep()` and `rk4Step()` in `sac::propagation` 
 ```
 include/sac/attitude/   Attitude representation and kinematics headers
 include/sac/dynamics/   Rigid-body rotational dynamics header (RigidBody.hpp)
-include/sac/propagation/ Numerical integrator interface (Integrator.hpp)
+include/sac/propagation/ Integrator and simulator interfaces (Integrator.hpp, Simulator.hpp)
 src/attitude/           Attitude implementations
 src/dynamics/           Rigid-body dynamics implementation
-src/propagation/        Euler and RK4 integrator implementations
+src/propagation/        Euler and RK4 integrators, fixed-step trajectory simulator
 tests/attitude/         Rotation and quaternion unit tests
 tests/dynamics/         Rigid-body dynamics unit tests
-tests/propagation/      Numerical integration and convergence tests
+tests/propagation/      Integrator, convergence and trajectory simulator tests
 docs/conventions.md     Mathematical and physical conventions
 docs/ROADMAP.md         Milestones, validation plan and learning resources
 ```

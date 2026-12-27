@@ -369,4 +369,23 @@ A principal-axis constant-torque benchmark uses spherical inertia 4 Id_3, torque
 
 The one-second timestep-refinement tests verify attitude coefficient-error ratios near 2 for Euler and 16 for RK4 when the timestep is halved. At dt = 0.1 s, the RK4 attitude coefficient error is less than 1/100000 of the Euler error for this benchmark. These errors compare nearby quaternions following the same continuous sign from the initial attitude. For general attitude comparisons, account for double cover as documented above.
 
-Trajectory-level validation is still pending: quaternion norm behavior, inertial angular momentum and rotational kinetic energy drift over time, and numerical error as a function of step size. Neither numerical integrator is inherently energy- or momentum-preserving.
+The constant-torque benchmark now also verifies all samples of a complete RK4 trajectory, including quaternion unit norm. Longer trajectory diagnostics are still pending: comparison of quaternion norm behavior between methods, inertial angular momentum and rotational kinetic energy drift over time, and numerical error as a function of step size. Neither numerical integrator is inherently energy- or momentum-preserving.
+
+### Fixed-step trajectory simulation
+
+`sac::propagation::simulate(inertia_B, state, torque_B, dt, num_steps, method)` returns a `std::vector<SimulationSample>` rather than only the propagated endpoint. Each `SimulationSample` contains a timestamp `time` in seconds and a `RigidBodyState` containing the scalar-first attitude quaternion and body-frame angular velocity.
+
+The method is selected through `IntegrationMethod::Euler` or `IntegrationMethod::RK4`. The same constant body-frame inertia and torque are passed to the selected integrator at every step. In particular, the simulator does not yet model time-, state- or frame-dependent torque functions.
+
+For N = num_steps, the returned trajectory contains N + 1 samples:
+
+    t_i = i dt, i = 0, ..., N
+    x_0 = initial state
+    x_(i+1) = selectedStep(I_B, x_i, tau_B, dt)
+    t_final = N dt
+
+Timestamps are computed from the index, rather than by repeated addition, to avoid cumulative rounding error in the simulation clock. The initial sample is stored unchanged; subsequent attitudes inherit the normalization policy of the chosen integrator.
+
+Unlike the single-step interfaces, `simulate()` requires finite, strictly positive dt. A zero-step request is valid and returns exactly the initial sample at t = 0, but still validates the physical inputs and integration method. Invalid physical inputs, timestep, method or non-finite total duration raise `std::invalid_argument` through the simulation and derivative validation paths. An excessive sample count is rejected with `std::length_error` before computing N + 1 and reserving storage; allocation failures may still propagate for large but representable requests.
+
+The simulator tests check sampling and timestamps, zero-step behavior, stationary motion and a forced RK4 trajectory against the analytical constant-torque solution above. The benchmark checks quaternion coefficient error, body-rate error and unit norm at every sample. CSV export and long-time physical diagnostics will build on this trajectory interface.

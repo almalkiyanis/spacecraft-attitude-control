@@ -1,2 +1,0 @@
-/usr/bin/ar qc libsac_propagation.a CMakeFiles/sac_propagation.dir/src/propagation/Integrator.cpp.o CMakeFiles/sac_propagation.dir/src/propagation/Simulator.cpp.o
-/usr/bin/ranlib libsac_propagation.a

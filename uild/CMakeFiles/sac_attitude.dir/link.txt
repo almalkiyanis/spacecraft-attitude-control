@@ -1,2 +1,0 @@
-/usr/bin/ar qc libsac_attitude.a CMakeFiles/sac_attitude.dir/src/attitude/Rotation.cpp.o CMakeFiles/sac_attitude.dir/src/attitude/Quaternion.cpp.o
-/usr/bin/ranlib libsac_attitude.a

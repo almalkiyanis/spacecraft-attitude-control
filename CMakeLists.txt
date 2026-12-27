@@ -85,6 +85,7 @@ add_test(NAME test_rigid_body COMMAND test_rigid_body)
 add_library(sac_propagation
     src/propagation/Integrator.cpp
     src/propagation/Simulator.cpp
+    src/propagation/TrajectoryCsv.cpp
 )
 
 target_include_directories(sac_propagation PUBLIC
@@ -124,3 +125,17 @@ target_link_libraries(test_simulator PRIVATE
 )
 
 add_test(NAME test_simulator COMMAND test_simulator)
+
+# --- tests: test_trajectory_csv ------------------------------------------------
+
+add_executable(test_trajectory_csv
+    tests/propagation/test_trajectory_csv.cpp
+)
+
+target_link_libraries(test_trajectory_csv PRIVATE
+    sac_propagation
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(NAME test_trajectory_csv COMMAND test_trajectory_csv)

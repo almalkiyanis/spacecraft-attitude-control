@@ -388,4 +388,29 @@ Timestamps are computed from the index, rather than by repeated addition, to avo
 
 Unlike the single-step interfaces, `simulate()` requires finite, strictly positive dt. A zero-step request is valid and returns exactly the initial sample at t = 0, but still validates the physical inputs and integration method. Invalid physical inputs, timestep, method or non-finite total duration raise `std::invalid_argument` through the simulation and derivative validation paths. An excessive sample count is rejected with `std::length_error` before computing N + 1 and reserving storage; allocation failures may still propagate for large but representable requests.
 
-The simulator tests check sampling and timestamps, zero-step behavior, stationary motion and a forced RK4 trajectory against the analytical constant-torque solution above. The benchmark checks quaternion coefficient error, body-rate error and unit norm at every sample. CSV export and long-time physical diagnostics will build on this trajectory interface.
+The simulator tests check sampling and timestamps, zero-step behavior, stationary motion and a forced RK4 trajectory against the analytical constant-torque solution above. The benchmark checks quaternion coefficient error, body-rate error and unit norm at every sample. The CSV export described below uses this trajectory interface. Long-time physical diagnostics remain pending.
+
+### CSV trajectory export
+
+`sac::propagation::writeTrajectoryCsv(trajectory, path)` writes a `std::vector<SimulationSample>` to the requested `std::filesystem::path`. The output is comma-separated text with one header and one data row per sample, in the original trajectory order.
+
+The header is fixed:
+
+```csv
+time_s,q0,q1,q2,q3,omega_B_x,omega_B_y,omega_B_z
+```
+
+| Column | Meaning | Units |
+|---|---|---|
+| `time_s` | Sample timestamp | s |
+| `q0` | Scalar component of the passive attitude quaternion q_BI | dimensionless |
+| `q1`, `q2`, `q3` | Hamilton quaternion vector components, in x, y, z order | dimensionless |
+| `omega_B_x`, `omega_B_y`, `omega_B_z` | Body rate relative to the inertial frame, resolved in B | rad/s |
+
+The exporter preserves the stored quaternion coefficients, including their sign, without renormalizing or converting them. It does not export inertia, the applied torque or the integration method; keep those scenario parameters alongside the trajectory for reproducibility. Derived quantities such as quaternion norm, kinetic energy and inertial angular momentum can be calculated in Python using the recorded state and known inertia.
+
+Numeric output uses `std::setprecision(std::numeric_limits<double>::max_digits10)` with the default floating-point format and `std::locale::classic()`. This provides enough significant digits for a finite double-precision value to be recovered under compatible parsing and uses a decimal point regardless of the locale. Scientific notation is permitted. Numerical round-trip tests compare parsed double values with their originals, not necessarily identical decimal spellings.
+
+The exporter writes the supplied samples without additional physical or time-order validation. An empty trajectory currently produces only the header. The destination's parent directory must exist, and opening an existing file overwrites it. Failure to open the file, or a failed write/close operation, raises `std::runtime_error`. Output is not atomic; an I/O failure may leave an incomplete file.
+
+The three CSV tests cover exact header and row content, numerical round-trip precision and failure when the output path identifies an existing directory. Runnable examples and Python analyses of the generated trajectories belong to the remaining validation work in Milestone 6.

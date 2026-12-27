@@ -369,7 +369,7 @@ A principal-axis constant-torque benchmark uses spherical inertia 4 Id_3, torque
 
 The one-second timestep-refinement tests verify attitude coefficient-error ratios near 2 for Euler and 16 for RK4 when the timestep is halved. At dt = 0.1 s, the RK4 attitude coefficient error is less than 1/100000 of the Euler error for this benchmark. These errors compare nearby quaternions following the same continuous sign from the initial attitude. For general attitude comparisons, account for double cover as documented above.
 
-The constant-torque benchmark now also verifies all samples of a complete RK4 trajectory, including quaternion unit norm. Longer trajectory diagnostics are still pending: comparison of quaternion norm behavior between methods, inertial angular momentum and rotational kinetic energy drift over time, and numerical error as a function of step size. Neither numerical integrator is inherently energy- or momentum-preserving.
+The constant-torque benchmark verifies all samples of a complete RK4 trajectory, including quaternion unit norm. Standalone torque-free and constant-torque convergence experiments extend validation to longer trajectories and timestep refinement. Neither numerical integrator is inherently energy- or momentum-preserving; the observed conservation errors depend on the scenario, timestep and method.
 
 ### Fixed-step trajectory simulation
 
@@ -388,7 +388,7 @@ Timestamps are computed from the index, rather than by repeated addition, to avo
 
 Unlike the single-step interfaces, `simulate()` requires finite, strictly positive dt. A zero-step request is valid and returns exactly the initial sample at t = 0, but still validates the physical inputs and integration method. Invalid physical inputs, timestep, method or non-finite total duration raise `std::invalid_argument` through the simulation and derivative validation paths. An excessive sample count is rejected with `std::length_error` before computing N + 1 and reserving storage; allocation failures may still propagate for large but representable requests.
 
-The simulator tests check sampling and timestamps, zero-step behavior, stationary motion and a forced RK4 trajectory against the analytical constant-torque solution above. The benchmark checks quaternion coefficient error, body-rate error and unit norm at every sample. The CSV export described below uses this trajectory interface. Long-time physical diagnostics remain pending.
+The simulator tests check sampling and timestamps, zero-step behavior, stationary motion and a forced RK4 trajectory against the analytical constant-torque solution above. The benchmark checks quaternion coefficient error, body-rate error and unit norm at every sample. The CSV export described below uses this trajectory interface. The standalone torque-free experiment additionally checks conservation diagnostics over a 20 s trajectory.
 
 ### CSV trajectory export
 
@@ -413,4 +413,37 @@ Numeric output uses `std::setprecision(std::numeric_limits<double>::max_digits10
 
 The exporter writes the supplied samples without additional physical or time-order validation. An empty trajectory currently produces only the header. The destination's parent directory must exist, and opening an existing file overwrites it. Failure to open the file, or a failed write/close operation, raises `std::runtime_error`. Output is not atomic; an I/O failure may leave an incomplete file.
 
-The three CSV tests cover exact header and row content, numerical round-trip precision and failure when the output path identifies an existing directory. Runnable examples and Python analyses of the generated trajectories belong to the remaining validation work in Milestone 6.
+The three CSV tests cover exact header and row content, numerical round-trip precision and failure when the output path identifies an existing directory. Runnable C++ examples and Python analyses of generated trajectories complete the representative validation scenarios of Milestone 6.
+
+### Trajectory diagnostics and convergence
+
+For constant inertia and no applied torque, the exact rotational kinetic energy T and inertial angular momentum vector H_I are constant:
+
+    H_B = I_B omega_B
+    H_I = R_BI^T H_B
+    T = 0.5 omega_B^T H_B
+
+With the unit, scalar-first passive quaternion q_BI = (q0, qv), rotation into the inertial frame uses the conjugate, so
+
+    H_I = (q0^2 - qv^T qv) H_B + 2 qv (qv^T H_B) - 2 q0 (qv × H_B)
+
+The minus sign in the cross-product term follows from the inverse frame transformation. The Python torque-free analysis computes H_B for every sample, applies the above expression, and compares H_I to its initial value. The example starts with identity attitude, so H_I(0) = H_B(0); for a general initial attitude the inertial reference must be obtained by transforming the initial body-frame momentum.
+
+For nonzero initial energy and angular momentum norm, conservation diagnostics in percent are
+
+    e_T = 100 abs(T - T_initial) / abs(T_initial)
+    e_H = 100 ||H_I - H_I_initial|| / ||H_I_initial||
+
+The vector difference in e_H detects directional changes as well as magnitude changes. These relative formulas require a nonzero denominator. Quaternion norm error is dimensionless:
+
+    e_norm = abs(||q_BI|| - 1)
+
+The current Python script multiplies e_norm by 100 when plotting percent. Exact zeros are masked for logarithmic plots. A unit norm alone is not evidence of accurate attitude.
+
+For analytical attitude convergence with unit quaternions, the standalone benchmark uses the sign-invariant coefficient distance
+
+    e_q = min(||q_numerical - q_exact||, ||q_numerical + q_exact||)
+
+This is a dimensionless chordal distance, rather than an attitude angle or relative percent error. If the physical rotation difference is alpha in [0, pi], e_q = 2 sin(alpha/4). The distance avoids cancellation from an inverse cosine near identity. A log-log fit of e_q against timestep at fixed final time estimates global order p in e_q ≈ C dt^p. The six-step-size constant-torque experiment reports p ≈ 1.00 for Euler and p ≈ 4.00 for RK4 in this scenario.
+
+See the [README](../README.md#numerical-validation) for scenario parameters, results and reproduction instructions.

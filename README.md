@@ -4,7 +4,7 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** numerical propagation in progress (Milestone 6). Attitude representations, attitude kinematics, coupled rigid-body dynamics and fixed-step Euler and RK4 integrators are implemented and unit-tested. Both integrators have been checked against analytical solutions and their expected convergence orders. A fixed-step simulator now produces complete timestamped trajectories with either method, and a CSV exporter saves them for post-processing. Next up: runnable simulation examples, Python plots and conservation checks. See the [roadmap](docs/ROADMAP.md).
+> **Status:** Milestones 0–6 complete. The fixed-step attitude propagation core is implemented and validated using analytical benchmarks, torque-free conservation diagnostics and a six-step-size convergence study. All six CTest executables passed in the latest reported local run. Preparing `v0.1.0`; next: generalized propagation with time- and state-dependent torque models. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -17,6 +17,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 - **Validated numerical propagation.** Forward Euler and fourth-order Runge-Kutta advance the coupled attitude and angular-rate state, with quaternion renormalization. Analytical benchmarks verify first- and fourth-order attitude convergence, respectively, and RK4's improved accuracy in the tested scenario.
 - **Trajectory simulation.** A selectable Euler/RK4 simulation loop returns the initial state and every propagated state, with timestamps in seconds. Tests verify sampling, zero-step behavior and a complete forced-motion trajectory against its analytical solution.
 - **Precision-preserving CSV export.** A stable eight-column schema records time, scalar-first attitude and body-frame angular velocity. Floating-point output uses `max_digits10` and a locale-independent decimal point; tests check exact numerical round trips for representative values.
+- **Reproducible numerical experiments.** Two C++ examples, Python post-processing and versioned figures demonstrate torque-free motion, conservation drift and the expected numerical convergence orders.
 - **Industry-style tooling.** Eigen, CMake, GoogleTest and CTest.
 
 ---
@@ -48,8 +49,21 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 3 | Representation conversions: quaternion ↔ rotation matrix, axis-angle, Euler angles | ✅ Complete |
 | 4 | Attitude kinematics: DCM/quaternion derivatives, analytical constant-body-rate propagation | ✅ Complete |
 | 5 | Rigid-body dynamics: Euler equations, torque-free motion and coupled state | ✅ Complete |
-| 6 | Numerical propagation: Euler, RK4, simulation loop, CSV output, Python plots | 🔄 In progress (core implementation complete; analysis pending) |
-| — | Environment & sensors · TRIAD / QUEST · EKF / MEKF · reaction wheels & magnetorquers · PD / B-dot / LQR · closed-loop & Monte Carlo | ⏳ Later phases |
+| 6 | Numerical propagation: Euler, RK4, simulation, CSV and physical validation | ✅ Complete |
+| 7 | Generalized propagation: time- and state-dependent torques | ⏳ Next |
+| 8 | Environment: prescribed orbit, gravity gradient and magnetic field | ⏳ Planned |
+| 9 | Sensors: gyro, magnetometer and Sun sensor | ⏳ Planned |
+| 10 | Attitude determination: TRIAD, Wahba and QUEST | ⏳ Planned |
+| 11 | State estimation: Kalman filtering and MEKF | ⏳ Planned |
+| 12 | Guidance and reference attitude maneuvers | ⏳ Planned |
+| 13 | Quaternion feedback and ideal torque control | ⏳ Planned |
+| 14 | Actuators: reaction wheels and magnetorquers | ⏳ Planned |
+| 15 | Detumbling, pointing and momentum management | ⏳ Planned |
+| 16 | Integrated closed-loop ADCS | ⏳ Planned |
+| 17 | Robustness and Monte Carlo validation | ⏳ Planned |
+| 18 | Interactive 3D simulation and final validation | ⏳ Planned |
+
+A lightweight 3D attitude replay is planned as an early visualization checkpoint after Milestone 6, using the existing CSV output. It can grow into the interactive simulator in Milestone 18. Release targets: `v0.1.0` (propagation), `v0.2.0` (determination and estimation), `v0.3.0` (guidance and control) and `v1.0.0` (integrated ADCS).
 
 Milestone 3 is complete: bidirectional quaternion/rotation-matrix and quaternion/axis-angle conversions, double-cover-aware attitude comparison (`Quaternion::representsSameRotation()`), and ZYX Euler-angle conversions. Unit tests cover round trips, quaternion/matrix composition, small-angle and near-180° cases, both Euler gimbal-lock configurations, non-canonical Euler inputs and invalid inputs. See the [conventions](docs/conventions.md) for the active/passive interpretation and canonical angle ranges.
 
@@ -57,11 +71,52 @@ Milestone 4 is complete: `rotationMatrixDerivative()`, `Quaternion::derivative()
 
 Milestone 5 is complete: `isValidInertiaTensor()`, `angularMomentum()`, `rotationalKineticEnergy()` and `angularVelocityDerivative()` implement rigid-body dynamics in `sac::dynamics`. `RigidBodyState` combines a unit attitude quaternion with body-frame angular velocity, and `stateDerivative()` returns their coupled differential equations in `RigidBodyStateDerivative`. The 38 rigid-body unit tests cover inertia validation, known physical cases, gyroscopic coupling, instantaneous conservation laws, the mechanical power balance, coupled state derivatives and invalid inputs.
 
-Milestone 6 is in progress: `eulerStep()` and `rk4Step()` in `sac::propagation` advance the coupled state using a constant body-frame torque over each step. Euler normalizes the output attitude; RK4 also normalizes the intermediate attitudes before derivative evaluation. The 22 integrator tests cover stationary and zero-time states, analytical and known-step solutions, forced motion, timestep refinement, accuracy comparison and invalid inputs. At the same timestep of 0.1 s, RK4 has less than 1/100000 of Euler's attitude coefficient error in the tested constant-torque benchmark.
+Milestone 6 is complete: `eulerStep()` and `rk4Step()` in `sac::propagation` advance the coupled state using a constant body-frame torque over each step. Euler normalizes the output attitude; RK4 also normalizes the intermediate attitudes before derivative evaluation. The 22 integrator tests cover stationary and zero-time states, analytical and known-step solutions, forced motion, timestep refinement, accuracy comparison and invalid inputs. At the same timestep of 0.1 s, RK4 has less than 1/100000 of Euler's attitude coefficient error in the tested constant-torque benchmark.
 
-The new `simulate()` function selects Euler or RK4 through `IntegrationMethod` and returns a `std::vector<SimulationSample>` containing the initial state and all subsequent propagated states. Nine simulator tests verify the sample count and timestamps, zero-step preservation, stationary trajectories, the complete analytical constant-torque trajectory, quaternion unit norm and input validation.
+The `simulate()` function selects Euler or RK4 through `IntegrationMethod` and returns a `std::vector<SimulationSample>` containing the initial state and all subsequent propagated states. Nine simulator tests verify the sample count and timestamps, zero-step preservation, stationary trajectories, the complete analytical constant-torque trajectory, quaternion unit norm and input validation.
 
-The new `writeTrajectoryCsv()` exports the timestamped trajectory to an eight-column CSV (`time_s,q0,q1,q2,q3,omega_B_x,omega_B_y,omega_B_z`). Three CSV tests verify the expected file contents, exact recovery of representative double-precision values and error handling for an invalid output path. The developer reported all six CTest executables passing after the CSV implementation (34 propagation tests in total: 22 integrator, 9 simulator and 3 CSV tests). Runnable simulation examples, Python visualization and broader trajectory-level conservation checks remain pending.
+The `writeTrajectoryCsv()` exports the timestamped trajectory to an eight-column CSV (`time_s,q0,q1,q2,q3,omega_B_x,omega_B_y,omega_B_z`). Three CSV tests verify the expected file contents, exact recovery of representative double-precision values and error handling for an invalid output path. The latest reported local validation returned 100% passing across all six CTest executables (34 propagation unit tests: 22 integrator, 9 simulator and 3 CSV tests). The standalone examples and Python analyses below extend these tests to longer physical trajectories and systematic timestep refinement.
+
+---
+
+## Numerical validation
+
+### Torque-free rigid-body motion
+
+The [torque-free example](examples/torque_free_motion.cpp) propagates an asymmetric body with diagonal inertia `(2, 3, 4) kg·m²`, identity initial attitude, body rate `(0.5, 1.0, 0.2) rad/s` and zero external torque. Both integrators use a 0.01 s timestep for 20 s (2,000 steps, 2,001 samples).
+
+![Body-frame angular velocity for Euler and RK4](docs/figures/angular_velocity.png)
+
+Although their angular-rate trajectories appear close, energy and inertial angular momentum diagnostics expose differences in numerical conservation.
+
+| Diagnostic | Forward Euler | RK4 |
+|---|---:|---:|
+| Rotational energy relative error at 20 s | approx. 1.35% | below the 10⁻¹⁰% scale in the observed run |
+| Inertial angular momentum vector relative error at 20 s | approx. 0.8% | approx. 5 × 10⁻⁹% |
+| Quaternion norm absolute error | order 10⁻¹⁶ | order 10⁻¹⁶ |
+
+The reported values are approximate readings from the developer's plots for this scenario, not general accuracy guarantees. Quaternion normalization is enforced by both integrators; it does not imply conservation of energy, angular momentum or exact attitude.
+
+![Relative rotational kinetic energy error](docs/figures/kinetic_energy_err.png)
+
+![Relative inertial angular momentum vector error](docs/figures/angular_momentum_err.png)
+
+Energy error is measured relative to its initial value; the angular momentum error uses the Euclidean norm of the difference between inertial vectors, divided by the initial vector norm. Both conservation errors are expressed in percent, and exact zeros are omitted from logarithmic plots.
+
+### Analytical convergence
+
+The [convergence example](examples/convergence_study.cpp) uses spherical inertia `4 Id₃ kg·m²`, identity attitude, zero initial rate and constant torque `(0, 0, 4) N·m`. At the fixed final time of 1 s, the exact quaternion is `(cos(0.25), 0, 0, -sin(0.25))`.
+
+The error is the smaller of the coefficient-space distances to the exact quaternion and its negative, accounting for the quaternion double cover. It is dimensionless, not an angular error in radians.
+
+![Convergence of Euler and RK4 against the analytical solution](docs/figures/convergence_study.png)
+
+| Method | Theoretical global order | Measured order (rounded) |
+|---|---:|---:|
+| Forward Euler | 1 | 1.00 |
+| RK4 | 4 | 4.00 |
+
+Six timesteps from 0.2 s to 0.00625 s were used. The measured slopes come from a linear fit in log-log space. For the smallest timestep, the reported coefficient errors are approximately 1.56 × 10⁻³ (Euler) and 1.02 × 10⁻¹² (RK4). These results validate the expected order for this benchmark, not all possible dynamics or timestep regimes.
 
 ---
 
@@ -77,6 +132,9 @@ src/propagation/        Euler and RK4 integrators, trajectory simulator, CSV exp
 tests/attitude/         Rotation and quaternion unit tests
 tests/dynamics/         Rigid-body dynamics unit tests
 tests/propagation/      Integrator, convergence, simulator and CSV export tests
+examples/              Torque-free motion and convergence study executables
+scripts/               Python trajectory and convergence analyses
+docs/figures/          Versioned validation figures
 docs/conventions.md     Mathematical and physical conventions
 docs/ROADMAP.md         Milestones, validation plan and learning resources
 ```
@@ -99,6 +157,27 @@ cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+---
+
+## Reproduce the numerical experiments
+
+After building, run these commands from the repository root (Ubuntu / WSL2):
+
+```bash
+sudo apt install python3-venv
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install numpy pandas matplotlib
+
+./build/torque_free_motion
+./build/convergence_study
+mkdir -p build/results/plots
+MPLBACKEND=Agg python scripts/analyze_torque_free.py
+MPLBACKEND=Agg python scripts/analyze_convergence.py
+```
+
+Generated CSV trajectories and the convergence table are stored under `build/results/`. Additional diagnostic PDFs are stored in `build/results/plots/`. The Python scripts regenerate the PNG figures in `docs/figures/` (including the tracked figures) and print the measured convergence slopes. The `build/` and `.venv/` directories are ignored by Git.
 
 ---
 

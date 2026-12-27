@@ -139,3 +139,25 @@ target_link_libraries(test_trajectory_csv PRIVATE
 )
 
 add_test(NAME test_trajectory_csv COMMAND test_trajectory_csv)
+
+
+
+# --- examples: torque_free_motion ------------------------------------------
+
+add_executable(torque_free_motion
+    examples/torque_free_motion.cpp
+)
+
+target_link_libraries(torque_free_motion PRIVATE
+    sac_propagation    
+)
+
+# --- examples: convergence_study ------------------------------------------
+
+add_executable(convergence_study
+    examples/convergence_study.cpp
+)
+
+target_link_libraries(convergence_study PRIVATE
+    sac_propagation    
+)

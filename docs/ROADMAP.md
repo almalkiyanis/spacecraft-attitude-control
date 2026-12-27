@@ -364,7 +364,7 @@ Numerical follow-up: the current triangle-inequality check uses a strict floatin
 
 ## Milestone 6 - Numerical propagation
 
-**Status: IN PROGRESS (Euler and RK4 implementations complete)**
+**Status: IN PROGRESS (Euler, RK4 and trajectory simulator complete)**
 
 Topics:
 
@@ -372,7 +372,7 @@ Topics:
 - Classical fourth-order Runge-Kutta (RK4)
 - Step-size sensitivity, local truncation error and global error
 - Quaternion renormalization policy, including intermediate RK4 stages and the unit-attitude precondition of `stateDerivative()`
-- Trajectory-level validation and conservation diagnostics (pending)
+- Trajectory-level analytical validation (implemented) and conservation diagnostics (pending)
 
 Implemented in `sac::propagation` (library target `sac_propagation`):
 
@@ -383,7 +383,10 @@ Implemented in `sac::propagation` (library target `sac_propagation`):
 - [x] Finite signed timesteps, with zero timestep returning the validated input state
 - [x] Inertia and body-frame torque held constant during each integration step
 - [x] Dedicated `test_integrator` executable integrated with CTest (11 Euler tests and 11 RK4 tests)
-- [ ] Simulation loop for torque-free and forced rigid-body motion
+- [x] Fixed-step simulation loop: `simulate()` with `IntegrationMethod::Euler` and `IntegrationMethod::RK4`
+- [x] Timestamped `SimulationSample` trajectory, including the initial state and all propagated states (`num_steps + 1` samples)
+- [x] Positive finite simulation timestep, constant body-frame torque throughout the trajectory and bounds checks before storage allocation
+- [x] Dedicated `test_simulator` executable integrated with CTest (9 tests)
 - [ ] CSV output for Python analysis
 
 Validation:
@@ -393,17 +396,21 @@ Validation:
 - [x] RK4 agreement with analytical constant-body-rate and principal-axis constant-torque solutions
 - [x] Unit quaternion checks in single-step cases
 - [x] First-order Euler and fourth-order RK4 attitude convergence in the constant-torque benchmark
-- [x] RK4 attitude coefficient error less than 1/1000 of Euler's error at the same timestep in the tested scenario
+- [x] RK4 attitude coefficient error less than 1/100000 of Euler's error at the same timestep in the tested scenario
 - [x] Invalid inertia, non-unit initial attitude, non-finite timestep, angular velocity and torque rejected by both integrators
 - [x] Euler final angular-rate overflow rejection
-- [x] All four CTest executables passing, as reported after the RK4 implementation
+- [x] Correct sample count, initial and final timestamps, and intermediate sample times
+- [x] Zero-step simulation preserves the validated initial state; stationary Euler trajectory preserves attitude and zero rate
+- [x] RK4 constant-torque trajectory matches the analytical quaternion and body rate at every sample; unit norm checked throughout the benchmark
+- [x] Reject invalid simulation timestep, invalid physical inputs (including zero-step requests), undefined integration methods, excessive step counts and non-finite total simulation time
+- [x] All five CTest executables passing, as reported after the simulator implementation
 - [ ] Multi-step constant-body-rate trajectories against the analytical propagator
 - [ ] Systematic error vs timestep study and Python convergence plots
-- [ ] Quaternion norm behavior along simulated trajectories
+- [ ] Longer trajectory quaternion norm behavior and comparison between integrators
 - [ ] Inertial angular momentum and rotational kinetic energy conservation along torque-free trajectories
 - [ ] Python plots (attitude, angular rate, norm, energy and inertial angular momentum)
 
-Convergence benchmark: spherical inertia `4 Id_3`, identity initial attitude, zero initial angular velocity and constant body-frame torque `(0, 0, 4)` N m. At 1 s, the analytical attitude is `(cos(0.25), 0, 0, -sin(0.25))`. Euler's timestep refinement from 0.1 s to 0.05 s gives an error ratio near 2; RK4 refinement from 0.2 s to 0.1 s gives a ratio near 16. The tests compare coefficient-space errors with the analytical quaternion, not angular errors in radians.
+Convergence benchmark: spherical inertia `4 Id_3`, identity initial attitude, zero initial angular velocity and constant body-frame torque `(0, 0, 4)` N m. At 1 s, the analytical attitude is `(cos(0.25), 0, 0, -sin(0.25))`. Euler's timestep refinement from 0.1 s to 0.05 s gives an error ratio near 2; RK4 refinement from 0.2 s to 0.1 s gives a ratio near 16. The tests compare coefficient-space errors with the analytical quaternion, not angular errors in radians. The simulator additionally verifies the analytical attitude and body rate at all 11 samples of the 1 s RK4 trajectory (dt = 0.1 s), including unit quaternion norm.
 
 Numerical follow-up: both integrators reject a non-finite final angular velocity. RK4 intermediate numerical failures may currently surface as input-validation exceptions inherited from the dynamics/quaternion APIs. Consistent classification of intermediate arithmetic failures and additional overflow tests remain a robustness improvement.
 
@@ -507,9 +514,9 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Continue Milestone 6: move from validated individual integration steps to complete simulated trajectories.
+Continue Milestone 6: export and analyze the trajectories generated by the validated simulation loop.
 
-1. Design a simulation loop that advances a `RigidBodyState` using the existing Euler or RK4 integrator over a specified time interval.
-2. Run torque-free and forced scenarios and record time, attitude and body-frame angular velocity.
-3. Export the trajectory and derived diagnostics to CSV for Python analysis.
-4. Compare trajectories with analytical solutions; plot attitude, angular velocity, quaternion norm, rotational kinetic energy and inertial angular momentum. Quantify discretization error and conservation drift before closing the milestone.
+1. Define a CSV schema and implement trajectory export for the timestamped `SimulationSample` vector.
+2. Create a runnable simulation example for torque-free and forced scenarios and write trajectory data to CSV.
+3. Load results in Python; plot attitude, body-frame angular velocity, quaternion norm, kinetic energy and inertial angular momentum.
+4. Compare analytical and numerical trajectories, study error versus step size, and quantify energy and inertial angular momentum drift for torque-free motion before closing the milestone.

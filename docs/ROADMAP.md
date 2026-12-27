@@ -41,6 +41,7 @@ Target workload: approximately 5-8 hours per week.
 8. Attitude control
 9. Closed-loop ADCS simulation
 10. Validation, Monte Carlo and documentation
+11. Interactive 3D visualization and telemetry replay
 
 ---
 
@@ -360,11 +361,11 @@ Numerical follow-up: the current triangle-inequality check uses a strict floatin
 
 ---
 
-# Current phase
+# Completed numerical propagation phase
 
 ## Milestone 6 - Numerical propagation
 
-**Status: IN PROGRESS (core implementation complete; examples and physical validation pending)**
+**Status: COMPLETE (fixed-step propagation, representative analytical and physical validation)**
 
 Topics:
 
@@ -373,7 +374,7 @@ Topics:
 - Step-size sensitivity, local truncation error and global error
 - Quaternion renormalization policy, including intermediate RK4 stages and the unit-attitude precondition of `stateDerivative()`
 - Trajectory-level analytical validation and CSV serialization (implemented)
-- Simulation examples, Python analysis and conservation diagnostics (pending)
+- Simulation examples, Python analysis and conservation diagnostics (implemented)
 
 Implemented in `sac::propagation` (library target `sac_propagation`):
 
@@ -410,87 +411,159 @@ Validation:
 - [x] CSV header, column order, expected values and exact number of rows
 - [x] Exact numerical round trip for representative double-precision values, including small and negative values
 - [x] Reject an invalid CSV output path
-- [x] All six CTest executables passing, as reported after the CSV implementation (34 propagation tests)
-- [ ] Run reproducible, standalone simulation examples and export their trajectories
-- [ ] Multi-step constant-body-rate trajectories against the analytical propagator
-- [ ] Systematic error vs timestep study and Python convergence plots
-- [ ] Longer trajectory quaternion norm behavior and comparison between integrators
-- [ ] Inertial angular momentum and rotational kinetic energy conservation along torque-free trajectories
-- [ ] Python plots (attitude, angular rate, norm, energy and inertial angular momentum)
+- [x] All six CTest executables passing, as reported after the final implementation (34 propagation tests)
+- [x] Standalone simulation examples and CSV outputs: `torque_free_motion` and `convergence_study`
+- [x] Systematic analytical error vs timestep study and Python convergence plot
+- [x] Longer trajectory quaternion norm behavior and comparison between integrators
+- [x] Quantify inertial angular momentum and rotational kinetic energy drift along torque-free trajectories
+- [x] Python plots: attitude coefficient error, body angular rate, quaternion norm error, energy and inertial angular momentum
+- [x] Version four representative figures in `docs/figures/`; document reproduction steps in the README
 
 Convergence benchmark: spherical inertia `4 Id_3`, identity initial attitude, zero initial angular velocity and constant body-frame torque `(0, 0, 4)` N m. At 1 s, the analytical attitude is `(cos(0.25), 0, 0, -sin(0.25))`. Euler's timestep refinement from 0.1 s to 0.05 s gives an error ratio near 2; RK4 refinement from 0.2 s to 0.1 s gives a ratio near 16. The tests compare coefficient-space errors with the analytical quaternion, not angular errors in radians. The simulator additionally verifies the analytical attitude and body rate at all 11 samples of the 1 s RK4 trajectory (dt = 0.1 s), including unit quaternion norm.
+
+Standalone experiments:
+
+- Torque-free asymmetric body: inertia diag(2, 3, 4) kg m², identity initial attitude, body rate (0.5, 1, 0.2) rad/s, 20 s at dt = 0.01 s. Euler energy drift ends near 1.35% and inertial angular momentum vector error near 0.8%. RK4 conservation errors are near or below the 10^-10% energy and 10^-8% momentum scales in the observed run. Both methods maintain unit quaternion norm to floating-point precision (absolute error of order 10^-16). These are approximate plot readings, not universal error bounds.
+- Constant-torque convergence benchmark: six timesteps (0.2, 0.1, 0.05, 0.025, 0.0125, 0.00625 s) and fixed 1 s duration. Sign-invariant quaternion coefficient errors are fitted in log-log space. Observed slopes, rounded to two decimals: Euler 1.00, RK4 4.00. At the smallest timestep, errors are approximately 1.563e-3 and 1.019e-12, respectively.
+
+Reproducibility: `examples/torque_free_motion.cpp`, `examples/convergence_study.cpp`, `scripts/analyze_torque_free.py`, `scripts/analyze_convergence.py`. See the README for build and execution commands and the four figures.
+
+Additional validation deferred to future regression work: a dedicated multi-step constant-body-rate comparison with the analytical propagator (the existing tests cover constant-rate steps and a multi-step constant-torque trajectory). This is not a claim that every trajectory or edge case has been exhaustively validated.
 
 Numerical follow-up: both integrators reject a non-finite final angular velocity. RK4 intermediate numerical failures may currently surface as input-validation exceptions inherited from the dynamics/quaternion APIs. Consistent classification of intermediate arithmetic failures and additional overflow tests remain a robustness improvement.
 
 Build cleanup: the redundant quaternion source has been removed from `sac_dynamics`; it links `sac_attitude` instead. The propagation library links `sac_dynamics`. Accidentally tracked CMake artifacts under `uild/` were removed in the CSV implementation commit; the regular `build/` directory is ignored.
 
-Planned release:
+Release target (tag/release publication pending):
 
 `v0.1.0 - attitude kinematics and rigid-body propagation`
 
 ---
 
-# Later phases
+# Future milestones
 
-## Environment and sensor models
+Milestones 0–6 form the validated baseline for the next development phase. The following work is planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
 
-Planned topics:
+## Early visualization checkpoint (after Milestone 6)
 
-- Gravity-gradient torque
-- Magnetic field / torque
-- Gyroscope model
-- Magnetometer model
-- Sun sensor model
-- Bias
-- White noise
-- Random walk
+A lightweight, offline 3D attitude replay can be developed before the full ADCS stack is complete. A Svelte/Three.js front end is a candidate based on the existing project workflow. The C++ simulator remains the source of truth.
 
-## Attitude determination
+- Load timestamped trajectory CSV data and display a simple spacecraft model and inertial/body axes.
+- Implement play/pause, time scrubbing, playback speed and a synchronized attitude/angular-rate readout.
+- Convert the scalar-first passive quaternion to the rendering engine's body-to-world convention; verify identity, known 90-degree rotations and interpolation of q/-q.
+- Replay the existing torque-free example rather than inventing unvalidated dynamics in the viewer.
 
-Planned topics:
+This checkpoint is optional and can evolve alongside the following milestones; it is not a dependency for the next physics module.
 
-- TRIAD
-- Wahba's problem
-- QUEST
+## Milestone 7 - Generalized numerical propagation
 
-## State estimation
+**Status: NEXT**
 
-Planned progression:
+- Generalize constant body-frame torque to a callable torque model depending on time and the current state.
+- Evaluate the model consistently at every RK4 stage, with the appropriate stage time and stage state.
+- Retain the existing constant-torque interface as a convenience or compatible wrapper.
+- Separate dynamics, numerical propagation and scenario configuration without introducing unnecessary abstractions.
+- Validate zero/constant torque equivalence, a time-dependent analytical benchmark, state-dependent torque and integrator convergence.
 
-- Linear Kalman filter concepts
-- Nonlinear estimation
-- EKF
-- Attitude-estimation architecture
-- Possible later MEKF
+## Milestone 8 - Space environment models
 
-## Actuators
+**Status: PLANNED**
 
-Planned:
+- Prescribed orbit and orbital reference frames (initially circular/Keplerian as appropriate); full translational propagation can be a later extension.
+- Gravity-gradient torque and frame transformations.
+- Earth's magnetic field model, initially an explicitly idealized dipole; magnetic torque and unit conventions.
+- Disturbance torque composition; later aerodynamic and solar-radiation pressure models if justified by the scenario.
+- Validate limiting cases, directions, magnitudes, reference-frame consistency and trajectory behavior.
 
-- Reaction wheels
-- Magnetorquers
-- Saturation
-- Wheel momentum
-- Possible momentum dumping
+## Milestone 9 - Sensor models
 
-## Attitude control
+**Status: PLANNED**
 
-Planned progression:
+- Gyroscope, magnetometer and Sun sensor.
+- Ideal measurement geometry, bias, white noise, bias random walk, sampling and optional quantization/saturation.
+- Reproducible random seeds and measurement timestamps.
+- Validate noiseless behavior against truth and statistical behavior over repeated trials.
 
-- Ideal torque control
-- PD attitude control
-- Quaternion attitude error
-- Detumbling / B-dot
-- Later LQR comparison
+## Milestone 10 - Attitude determination
 
-## Closed-loop ADCS simulation
+**Status: PLANNED**
 
-Target scenarios:
+- TRIAD and two-vector attitude reconstruction.
+- Wahba's problem and QUEST (or an equivalent eigenvalue-based method).
+- Noisy vector observations and degenerate/near-collinear cases.
+- Validate double-cover-aware attitude error and compare methods against truth.
 
-1. Detumbling
-2. Fine attitude pointing
-3. Noisy-sensor estimation and control
-4. Monte Carlo robustness analysis
+## Milestone 11 - State estimation
+
+**Status: PLANNED**
+
+- Linear Kalman-filter fundamentals, then nonlinear attitude estimation.
+- Quaternion-based multiplicative extended Kalman filter (MEKF), with gyro-bias estimation where appropriate.
+- Prediction/update timing, covariance handling and sensor fusion.
+- Compare attitude and bias estimation with truth, test innovation and covariance consistency, and assess noise sensitivity.
+
+Target release: `v0.2.0 - environment, sensors and attitude estimation`.
+
+## Milestone 12 - Guidance and reference maneuvers
+
+**Status: PLANNED**
+
+- Inertial and orbital-frame pointing references.
+- Reference attitude, angular rate and quaternion maneuver interpolation.
+- Validate frame conventions, interpolation endpoints, sign continuity and maneuver feasibility assumptions.
+
+## Milestone 13 - Ideal torque attitude control
+
+**Status: PLANNED**
+
+- Attitude error quaternion, shortest-rotation convention and angular-rate error.
+- Quaternion PD feedback with ideal torque commands; derive and test stability/settling for representative cases.
+- Assess overshoot, settling time, pointing error and control effort; optional linearized/LQR comparison later.
+
+## Milestone 14 - Actuator models
+
+**Status: PLANNED**
+
+- Reaction wheel torque, stored momentum, actuator limits and coupled spacecraft/wheel dynamics.
+- Magnetorquer dipole commands and the torque constraint from the local magnetic field.
+- Validate command signs, angular momentum accounting, saturation and achievable torque.
+
+## Milestone 15 - Operational attitude control modes
+
+**Status: PLANNED**
+
+- B-dot magnetic detumbling, wheel-based pointing and momentum unloading.
+- Mode switching and saturation-aware allocation.
+- Compare detumbling time, pointing performance and wheel momentum evolution in reproducible scenarios.
+
+Target release: `v0.3.0 - guidance, actuators and attitude control`.
+
+## Milestone 16 - Closed-loop ADCS integration
+
+**Status: PLANNED**
+
+- Connect environment, truth propagation, sensor models, estimator, guidance, controller and actuators.
+- Support multiple sampling rates and deterministic logging of truth, estimated state, commands and measurements.
+- Validate detumbling, slew acquisition and fine pointing with noisy measurements and actuator limits.
+
+## Milestone 17 - Robustness and Monte Carlo validation
+
+**Status: PLANNED**
+
+- Vary initial attitude/rates, physical parameters, biases, sensor noise, disturbances and actuator limits.
+- Use repeatable random seeds, quantitative performance metrics and scenario pass/fail criteria.
+- Assess parameter sensitivity, estimator consistency, pointing accuracy and control effort; document failures and model limitations.
+
+## Milestone 18 - Interactive 3D simulator and final validation
+
+**Status: PLANNED**
+
+- Expand the early attitude replay into an interactive visualization for the integrated ADCS.
+- Display spacecraft attitude, reference frames, orbit where available, target/reference attitude, angular velocity, sensor/estimation data and actuator telemetry.
+- Provide scenario selection, replay controls and synchronized diagnostic plots; keep numerical truth in the C++ core.
+- Verify frame conventions and replay consistency with known cases; assess reproducibility, performance, documentation and regression coverage across the full stack.
+
+Target release: `v1.0.0 - integrated ADCS simulation and visualization`.
 
 ---
 
@@ -516,15 +589,16 @@ The repository should allow a technical reviewer to inspect:
 - actuator models,
 - controllers,
 - closed-loop performance,
-- Monte Carlo results.
+- Monte Carlo results,
+- validated 3D simulation and telemetry replay.
 
 ---
 
 # Immediate next task
 
-Continue Milestone 6: run and analyze physical scenarios using the validated simulator and CSV exporter.
+Prepare and tag the `v0.1.0` release after documentation review, then start Milestone 7.
 
-1. Create a runnable C++ simulation example and export the trajectory with `writeTrajectoryCsv()`.
-2. Run reproducible torque-free and forced-motion scenarios with Euler and RK4.
-3. Load the CSV data in Python; plot attitude, body-frame angular velocity, quaternion norm, rotational kinetic energy and inertial angular momentum using the scenario's known inertia.
-4. Compare analytical and numerical trajectories, study error versus step size, and quantify energy and inertial angular momentum drift for torque-free motion before closing the milestone and preparing `v0.1.0`.
+1. Design the time/state-dependent torque-model interface and its constant-torque compatibility.
+2. Derive the stage evaluation times and states for RK4 with a non-autonomous right-hand side.
+3. Implement and unit-test the generalized propagation path, preserving the existing benchmarks.
+4. Optionally begin the early 3D CSV replay as an independent visualization checkpoint using the validated trajectories.

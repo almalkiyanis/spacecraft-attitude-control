@@ -4,7 +4,7 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** Milestones 0–6 complete. The fixed-step attitude propagation core is implemented and validated using analytical benchmarks, torque-free conservation diagnostics and a six-step-size convergence study. All six CTest executables passed in the latest reported local run. Preparing `v0.1.0`; next: generalized propagation with time- and state-dependent torque models. See the [roadmap](docs/ROADMAP.md).
+> **Status:** Milestones 0-7 complete. The fixed-step attitude propagation core is validated using analytical benchmarks, torque-free conservation diagnostics, timestep refinement and time- and state-dependent torque models. All six CTest executables passed in the latest reported local run. The [v0.1.0 release](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0) covers the original propagation core; the generalized torque interface is on `main`. Next: space environment models. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -15,9 +15,10 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 - **Verified attitude kinematics.** DCM and quaternion derivatives are tested against finite differences at non-identity attitudes. Analytical constant-rate propagation is checked against rotation matrices, norm preservation, time composition and reversibility.
 - **Validated rotational dynamics.** Inertia-tensor validation, angular momentum, rotational kinetic energy and Euler's rigid-body equations are implemented in a separate dynamics module. Cholesky factorization solves the angular-acceleration system without explicitly inverting the inertia tensor.
 - **Validated numerical propagation.** Forward Euler and fourth-order Runge-Kutta advance the coupled attitude and angular-rate state, with quaternion renormalization. Analytical benchmarks verify first- and fourth-order attitude convergence, respectively, and RK4's improved accuracy in the tested scenario.
+- **Generalized torque models.** `TorqueModel` evaluates the net body-frame torque as a function of time and the coupled state. Euler evaluates it at the start of a step; RK4 evaluates it at each stage with the corresponding time and normalized stage attitude. Constant-torque overloads remain compatible with existing examples.
 - **Trajectory simulation.** A selectable Euler/RK4 simulation loop returns the initial state and every propagated state, with timestamps in seconds. Tests verify sampling, zero-step behavior and a complete forced-motion trajectory against its analytical solution.
 - **Precision-preserving CSV export.** A stable eight-column schema records time, scalar-first attitude and body-frame angular velocity. Floating-point output uses `max_digits10` and a locale-independent decimal point; tests check exact numerical round trips for representative values.
-- **Reproducible numerical experiments.** Two C++ examples, Python post-processing and versioned figures demonstrate torque-free motion, conservation drift and the expected numerical convergence orders.
+- **Reproducible numerical experiments.** Three C++ examples, Python post-processing and versioned figures demonstrate torque-free motion, conservation drift, numerical convergence and ideal angular-rate damping.
 - **Industry-style tooling.** Eigen, CMake, GoogleTest and CTest.
 
 ---
@@ -50,8 +51,8 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 4 | Attitude kinematics: DCM/quaternion derivatives, analytical constant-body-rate propagation | ✅ Complete |
 | 5 | Rigid-body dynamics: Euler equations, torque-free motion and coupled state | ✅ Complete |
 | 6 | Numerical propagation: Euler, RK4, simulation, CSV and physical validation | ✅ Complete |
-| 7 | Generalized propagation: time- and state-dependent torques | ⏳ Next |
-| 8 | Environment: prescribed orbit, gravity gradient and magnetic field | ⏳ Planned |
+| 7 | Generalized propagation: time- and state-dependent torques | ✅ Complete |
+| 8 | Environment: prescribed orbit, gravity gradient and magnetic field | ⏳ Next |
 | 9 | Sensors: gyro, magnetometer and Sun sensor | ⏳ Planned |
 | 10 | Attitude determination: TRIAD, Wahba and QUEST | ⏳ Planned |
 | 11 | State estimation: Kalman filtering and MEKF | ⏳ Planned |
@@ -75,7 +76,10 @@ Milestone 6 is complete: `eulerStep()` and `rk4Step()` in `sac::propagation` adv
 
 The `simulate()` function selects Euler or RK4 through `IntegrationMethod` and returns a `std::vector<SimulationSample>` containing the initial state and all subsequent propagated states. Nine simulator tests verify the sample count and timestamps, zero-step preservation, stationary trajectories, the complete analytical constant-torque trajectory, quaternion unit norm and input validation.
 
-The `writeTrajectoryCsv()` exports the timestamped trajectory to an eight-column CSV (`time_s,q0,q1,q2,q3,omega_B_x,omega_B_y,omega_B_z`). Three CSV tests verify the expected file contents, exact recovery of representative double-precision values and error handling for an invalid output path. The latest reported local validation returned 100% passing across all six CTest executables (34 propagation unit tests: 22 integrator, 9 simulator and 3 CSV tests). The standalone examples and Python analyses below extend these tests to longer physical trajectories and systematic timestep refinement.
+The `writeTrajectoryCsv()` exports the timestamped trajectory to an eight-column CSV (`time_s,q0,q1,q2,q3,omega_B_x,omega_B_y,omega_B_z`). Three CSV tests verify the expected file contents, exact recovery of representative double-precision values and error handling for an invalid output path. At the end of Milestone 6, all six CTest executables passed (34 propagation unit tests: 22 integrator, 9 simulator and 3 CSV tests). The standalone examples and Python analyses below extend these tests to longer physical trajectories and systematic timestep refinement.
+
+
+Milestone 7 is complete: `TorqueModel` is a callable with signature `Eigen::Vector3d(double, const RigidBodyState&)`. Both step functions and `simulate()` accept the callable while retaining their constant-torque interfaces. The simulator starts at t = 0 and supplies the current sample time to the integrator. Tests cover constant-model equivalence, analytical time-dependent and state-dependent angular-rate benchmarks, invalid models, non-finite stage times and torque outputs, and zero-step validation. Eighteen new tests bring the propagation total to 52 (34 integrator, 15 simulator and 3 CSV tests). The latest reported local run passed all six CTest executables. The ideal damping example below exercises state feedback; it does not yet implement attitude tracking or actuator constraints.
 
 ---
 
@@ -118,6 +122,25 @@ The error is the smaller of the coefficient-space distances to the exact quatern
 
 Six timesteps from 0.2 s to 0.00625 s were used. The measured slopes come from a linear fit in log-log space. For the smallest timestep, the reported coefficient errors are approximately 1.56 × 10⁻³ (Euler) and 1.02 × 10⁻¹² (RK4). These results validate the expected order for this benchmark, not all possible dynamics or timestep regimes.
 
+### Ideal angular velocity damping
+
+The [damping example](examples/angular_velocity_damping.cpp) applies a state-dependent ideal body-frame torque, `tau_B = -k omega_B`, with k = 1 N m s/rad. The asymmetric rigid body has inertia diag(2, 3, 4) kg m², identity initial attitude and initial angular velocity (0.5, 1.0, 0.2) rad/s. RK4 propagates for 20 s with dt = 0.01 s (2,000 steps, 2,001 samples).
+
+![Body-frame angular velocity components under ideal damping](docs/figures/damping_angular_velocity.png)
+
+For a constant inertia tensor, the rotational power balance gives
+
+    T = 0.5 omega_B^T I_B omega_B
+    dT/dt = omega_B^T tau_B = -k ||omega_B||^2 <= 0.
+
+This energy decrease is a physical consequence of the applied feedback, rather than a numerical conservation error. The initial energy is 1.83 J.
+
+![Rotational kinetic energy under ideal damping](docs/figures/damping_kinetic_energy.png)
+
+![Angular speed decay on a logarithmic vertical scale](docs/figures/damping_angular_speed.png)
+
+The plots show all three rate components approaching zero and energy decreasing. Angular speed falls from approximately 1.136 rad/s to roughly 0.0014 rad/s at 20 s (about 99.88% reduction, estimated from the plot). The near-linear trend on a semilogarithmic plot does not establish an exact exponential solution for asymmetric inertia. The damping example is a qualitative physical demonstration; the analytical rate tests use spherical inertia, and a quantitative work-energy residual for the asymmetric example is deferred.
+
 ---
 
 ## Repository layout
@@ -125,15 +148,15 @@ Six timesteps from 0.2 s to 0.00625 s were used. The measured slopes come from a
 ```
 include/sac/attitude/   Attitude representation and kinematics headers
 include/sac/dynamics/   Rigid-body rotational dynamics header (RigidBody.hpp)
-include/sac/propagation/ Integrator, simulator and CSV export interfaces
+include/sac/propagation/ Torque model, integrator, simulator and CSV export interfaces
 src/attitude/           Attitude implementations
 src/dynamics/           Rigid-body dynamics implementation
 src/propagation/        Euler and RK4 integrators, trajectory simulator, CSV export
 tests/attitude/         Rotation and quaternion unit tests
 tests/dynamics/         Rigid-body dynamics unit tests
 tests/propagation/      Integrator, convergence, simulator and CSV export tests
-examples/              Torque-free motion and convergence study executables
-scripts/               Python trajectory and convergence analyses
+examples/              Torque-free motion, convergence and angular velocity damping
+scripts/               Python trajectory, convergence and damping analyses
 docs/figures/          Versioned validation figures
 docs/conventions.md     Mathematical and physical conventions
 docs/ROADMAP.md         Milestones, validation plan and learning resources
@@ -172,12 +195,14 @@ python -m pip install numpy pandas matplotlib
 
 ./build/torque_free_motion
 ./build/convergence_study
+./build/angular_velocity_damping
 mkdir -p build/results/plots
 MPLBACKEND=Agg python scripts/analyze_torque_free.py
 MPLBACKEND=Agg python scripts/analyze_convergence.py
+MPLBACKEND=Agg python scripts/analyze_damping.py
 ```
 
-Generated CSV trajectories and the convergence table are stored under `build/results/`. Additional diagnostic PDFs are stored in `build/results/plots/`. The Python scripts regenerate the PNG figures in `docs/figures/` (including the tracked figures) and print the measured convergence slopes. The `build/` and `.venv/` directories are ignored by Git.
+Generated CSV trajectories (including `angular_velocity_damping.csv`) and the convergence table are stored under `build/results/`. The torque-free and convergence analyses also generate diagnostic PDFs under `build/results/plots/`. The Python scripts regenerate the tracked PNG figures in `docs/figures/`; the convergence script prints the measured slopes. The `build/` and `.venv/` directories are ignored by Git.
 
 ---
 

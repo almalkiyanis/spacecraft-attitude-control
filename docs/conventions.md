@@ -323,13 +323,32 @@ The coupled derivative is tested for zero motion, torque-free motion with spheri
 
 ### Fixed-step interface and assumptions
 
-`sac::propagation::eulerStep(inertia_B, state, torque_B, dt)` and `sac::propagation::rk4Step(inertia_B, state, torque_B, dt)` return a new `RigidBodyState`. Both integrate the same coupled equations and reuse `stateDerivative()`. Inertia is constant in B and the supplied torque is held constant in body-frame components over the step; a constant inertial-frame torque is not generally constant in B.
+The single-step functions return a new `RigidBodyState`. Both integrate the same coupled equations and reuse `stateDerivative()`. Inertia is constant in B. A constant inertial-frame torque is not generally constant in B.
 
-Time is measured in seconds. A finite signed dt is accepted; dt = 0 returns the original state after evaluating the initial derivative and validating its inputs. For backward propagation, negative dt integrates the same model backwards under its stated torque assumption.
+The generalized overloads are
+
+```cpp
+eulerStep(inertia_B, state, torque_model, time, dt);
+rk4Step(inertia_B, state, torque_model, time, dt);
+```
+
+where `sac::propagation::TorqueModel` (defined in `TorqueModel.hpp`) is
+
+```cpp
+using TorqueModel = std::function<
+    Eigen::Vector3d(double, const sac::dynamics::RigidBodyState&)
+>;
+```
+
+The model receives the evaluation time in seconds and the corresponding rigid-body state and must return the net torque in body-frame components, in N m. It may depend on time, attitude and angular velocity. Transform any inertial-frame torque into B using the attitude at the evaluation stage. Models should be deterministic and free of unintended side effects; any state needed for a dynamical actuator or controller must be modeled explicitly instead of implicitly advancing it inside a callback.
+
+The original constant-torque overloads `eulerStep(inertia_B, state, torque_B, dt)` and `rk4Step(inertia_B, state, torque_B, dt)` are retained. Generalized Euler evaluates the model and delegates to constant Euler; constant RK4 wraps its torque as a callable and uses the generalized RK4 implementation with an arbitrary starting time of 0.
+
+Time is measured in seconds. A finite signed dt is accepted; the generalized overloads require finite initial time. dt = 0 returns the original state after evaluating the model once at the initial state and time and validating the initial derivative. For backward propagation, negative dt integrates the same prescribed model backwards.
 
 ### Forward Euler
 
-Let x_n = (q_n, omega_n), h = dt, and f(x) be the coupled derivative with fixed inertia and torque. Forward Euler evaluates k_1 = f(x_n) and computes
+Let x_n = (q_n, omega_n), t_n be the initial time, h = dt, and f(t, x) be the coupled derivative with fixed inertia and torque tau_B(t, x). Forward Euler evaluates k_1 = f(t_n, x_n) and computes
 
     q_next = normalize(q_n + h k_1.q_BI_dot)
     omega_next = omega_n + h k_1.omega_B_dot
@@ -340,14 +359,16 @@ Quaternion addition here means component-wise addition, not Hamilton multiplicat
 
 RK4 combines four derivative evaluations at the initial, two midpoint and final stage states. Because `stateDerivative()` requires a unit attitude, define the normalized evaluation extension
 
-    F(x) = f(normalize(q), omega)
+    F(t, x) = f(t, (normalize(q), omega))
 
 for a state x = (q, omega) with nonzero quaternion coefficients. It agrees with the physical derivative on the unit sphere. The implementation evaluates
 
-    k_1 = f(x_n)
-    k_2 = F(x_n + (h/2) k_1)
-    k_3 = F(x_n + (h/2) k_2)
-    k_4 = F(x_n + h k_3)
+    k_1 = f(t_n, x_n)
+    k_2 = F(t_n + h/2, x_n + (h/2) k_1)
+    k_3 = F(t_n + h/2, x_n + (h/2) k_2)
+    k_4 = F(t_n + h, x_n + h k_3)
+
+The torque model is evaluated with the same time and normalized stage state supplied to the dynamics; in general the four returned torques differ.
 
 and computes the unprojected weighted update
 
@@ -359,7 +380,7 @@ The initial attitude is validated, not silently repaired. Intermediate RK4 attit
 
 ### Validation and numerical limitations
 
-The step functions reject non-finite dt and inherit input validation from the coupled derivative. Both check the final angular velocity for finite components and throw `std::runtime_error` otherwise. Numerical failures in intermediate RK4 stages or quaternion normalization may currently propagate exceptions from the underlying APIs; consistent classification and dedicated intermediate-overflow tests remain future work.
+The step functions reject non-finite dt and inherit input validation from the coupled derivative. Generalized steps reject an empty model and non-finite initial time; RK4 also rejects non-finite midpoint or end times (including overflow in their computation). Returned torque components are validated by the coupled derivative at every evaluation. The callback is invoked before that derivative validation, so it should handle its inputs appropriately; exceptions raised by the model propagate to the caller. Both check the final angular velocity for finite components and throw `std::runtime_error` otherwise. Numerical failures in intermediate RK4 stages or quaternion normalization may currently propagate exceptions from the underlying APIs; consistent classification and dedicated intermediate-overflow tests remain future work.
 
 A principal-axis constant-torque benchmark uses spherical inertia 4 Id_3, torque (0, 0, 4) N m, an identity initial attitude and zero initial body rate:
 
@@ -375,20 +396,20 @@ The constant-torque benchmark verifies all samples of a complete RK4 trajectory,
 
 `sac::propagation::simulate(inertia_B, state, torque_B, dt, num_steps, method)` returns a `std::vector<SimulationSample>` rather than only the propagated endpoint. Each `SimulationSample` contains a timestamp `time` in seconds and a `RigidBodyState` containing the scalar-first attitude quaternion and body-frame angular velocity.
 
-The method is selected through `IntegrationMethod::Euler` or `IntegrationMethod::RK4`. The same constant body-frame inertia and torque are passed to the selected integrator at every step. In particular, the simulator does not yet model time-, state- or frame-dependent torque functions.
+The method is selected through `IntegrationMethod::Euler` or `IntegrationMethod::RK4`. The overload `simulate(inertia_B, initial_state, torque_model, dt, num_steps, method)` passes the same constant inertia, model and the current sample time to the selected integrator at every step. The original constant-torque overload wraps its torque as a callable. All trajectories start at t = 0.
 
 For N = num_steps, the returned trajectory contains N + 1 samples:
 
     t_i = i dt, i = 0, ..., N
     x_0 = initial state
-    x_(i+1) = selectedStep(I_B, x_i, tau_B, dt)
+    x_(i+1) = selectedStep(I_B, x_i, torque_model, t_i, dt)
     t_final = N dt
 
 Timestamps are computed from the index, rather than by repeated addition, to avoid cumulative rounding error in the simulation clock. The initial sample is stored unchanged; subsequent attitudes inherit the normalization policy of the chosen integrator.
 
-Unlike the single-step interfaces, `simulate()` requires finite, strictly positive dt. A zero-step request is valid and returns exactly the initial sample at t = 0, but still validates the physical inputs and integration method. Invalid physical inputs, timestep, method or non-finite total duration raise `std::invalid_argument` through the simulation and derivative validation paths. An excessive sample count is rejected with `std::length_error` before computing N + 1 and reserving storage; allocation failures may still propagate for large but representable requests.
+Unlike the single-step interfaces, `simulate()` requires finite, strictly positive dt. A zero-step request is valid and returns exactly the initial sample at t = 0, after evaluating the model once at t = 0 and validating the initial derivative. For positive step counts, physical validation is performed by the integrators after storage reservation, without a redundant initial model evaluation. Successful Euler steps evaluate the model once and successful nonzero RK4 steps evaluate it four times. Empty models, invalid physical inputs, timestep, method or non-finite total duration raise `std::invalid_argument` through the simulation and derivative validation paths. An excessive sample count is rejected with `std::length_error` before computing N + 1 and reserving storage; allocation failures may still propagate for large but representable requests.
 
-The simulator tests check sampling and timestamps, zero-step behavior, stationary motion and a forced RK4 trajectory against the analytical constant-torque solution above. The benchmark checks quaternion coefficient error, body-rate error and unit norm at every sample. The CSV export described below uses this trajectory interface. The standalone torque-free experiment additionally checks conservation diagnostics over a 20 s trajectory.
+The simulator tests check sampling and timestamps, zero-step behavior, stationary motion and a forced RK4 trajectory against the analytical constant-torque solution above. The benchmark checks quaternion coefficient error, body-rate error and unit norm at every sample. The CSV export described below uses this trajectory interface. The standalone torque-free experiment additionally checks conservation diagnostics over a 20 s trajectory. Generalized-model tests check constant-torque equivalence, analytical spherical-inertia angular-rate trajectories for tau_B = (0, 0, 4t) and tau_B = -k omega_B, and invalid model outputs during propagation. Unit norm is checked in the rate benchmarks; this does not independently verify attitude accuracy.
 
 ### CSV trajectory export
 
@@ -445,5 +466,17 @@ For analytical attitude convergence with unit quaternions, the standalone benchm
     e_q = min(||q_numerical - q_exact||, ||q_numerical + q_exact||)
 
 This is a dimensionless chordal distance, rather than an attitude angle or relative percent error. If the physical rotation difference is alpha in [0, pi], e_q = 2 sin(alpha/4). The distance avoids cancellation from an inverse cosine near identity. A log-log fit of e_q against timestep at fixed final time estimates global order p in e_q ≈ C dt^p. The six-step-size constant-torque experiment reports p ≈ 1.00 for Euler and p ≈ 4.00 for RK4 in this scenario.
+
+### Ideal angular-rate damping
+
+The example `angular_velocity_damping` uses the state-feedback model
+
+    tau_B(t, x) = -k omega_B, k > 0.
+
+The scalar damping gain has units N m per rad/s. With constant body-frame inertia,
+
+    dT/dt = omega_B^T tau_B = -k ||omega_B||^2 <= 0.
+
+Thus damping dissipates rotational kinetic energy. Unlike torque-free motion, conservation of T is not expected. Inertial angular momentum is also not conserved under a nonzero applied net torque. For spherical inertia I_B = J Id_3, an analytical rate benchmark is omega_B(t) = omega_B(0) exp(-kt/J). For asymmetric inertia the gyroscopic term generally couples the axes, so the same scalar exponential is not an exact rate solution. The example demonstrates ideal angular-rate damping, without targeting a specific attitude or modeling actuator constraints.
 
 See the [README](../README.md#numerical-validation) for scenario parameters, results and reproduction instructions.

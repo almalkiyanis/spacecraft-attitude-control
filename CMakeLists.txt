@@ -161,3 +161,13 @@ add_executable(convergence_study
 target_link_libraries(convergence_study PRIVATE
     sac_propagation    
 )
+
+# --- examples: angular_velocity_damping ------------------------------------------
+
+add_executable(angular_velocity_damping
+    examples/angular_velocity_damping.cpp
+)
+
+target_link_libraries(angular_velocity_damping PRIVATE
+    sac_propagation    
+)

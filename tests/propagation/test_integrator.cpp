@@ -11,6 +11,7 @@
 using sac::attitude::Quaternion;
 using sac::dynamics::RigidBodyState;
 using sac::dynamics::RigidBodyStateDerivative;
+using sac::propagation::TorqueModel;
 using sac::propagation::eulerStep;
 using sac::propagation::rk4Step;
 
@@ -18,7 +19,7 @@ namespace {
 constexpr double kTol = 1e-9;
 }
 
-// --- eulerStep() ------------------------------------------------------------
+// --- Euler: constant torque ------------------------------------------------
 
 TEST(Integrator, EulerStepPreservesStationaryState) {
     const Eigen::Matrix3d inertia_B = 4 * Eigen::Matrix3d::Identity();
@@ -260,7 +261,7 @@ TEST(Integrator, EulerStepFromOverflowingAngularVelocityThrows) {
     );
 }
 
-// --- rk4Step() --------------------------------------------------------------
+// --- RK4: constant torque --------------------------------------------------
 
 TEST(Integrator, RK4StepPreservesStationnaryState) {
     const Eigen::Matrix3d inertia_B = 4 * Eigen::Matrix3d::Identity();
@@ -516,4 +517,376 @@ TEST(Integrator, RK4StepFromNonFiniteTorqueThrows) {
         rk4Step(inertia_B, state, torque_B_inf, 0.1),
         std::invalid_argument
     );
+}
+
+// --- Euler: generalized torque model ---------------------------------------
+
+TEST(Integrator, EulerConstantTorqueModelMatchesConstantTorque) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 2.0, 0.0, 0.0,
+                 0.0, 3.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion(0.5, 0.5, 0.5, 0.5),
+        Eigen::Vector3d(0.5, -0.8, 1.2)
+    };
+
+    const Eigen::Vector3d torque_B = Eigen::Vector3d(0.2, -0.4, 0.6);
+
+    const double time = 2.0;
+    const double dt = 0.1;
+    
+    const TorqueModel torque_model =
+        [torque_B](double, const RigidBodyState&) {
+            return torque_B;
+        };
+
+    const RigidBodyState state_model = eulerStep(inertia_B, state, torque_model, time, dt);
+    const RigidBodyState state_const = eulerStep(inertia_B, state, torque_B, dt);
+
+    EXPECT_TRUE(state_model.q_BI.isApprox(state_const.q_BI, kTol));
+    EXPECT_TRUE(state_model.omega_B.isApprox(state_const.omega_B, kTol));
+
+}
+
+TEST(Integrator, EulerEvaluatesTimeDependentTorque) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d::Zero()
+    };
+
+    const double time = 2.0;
+    const double dt = 0.1;
+
+
+    const TorqueModel torque_model =
+        [](double time, const RigidBodyState&) {
+            return Eigen::Vector3d(0.0, 0.0, 4 * time);
+        };
+
+    const RigidBodyState state_expected{
+        Quaternion::Identity(),
+        Eigen::Vector3d(0.0, 0.0, 0.2)
+    };
+
+    const RigidBodyState state_model = eulerStep(inertia_B, state, torque_model, time, dt);
+
+    EXPECT_TRUE(state_model.q_BI.isApprox(state_expected.q_BI, kTol));
+    EXPECT_TRUE(state_model.omega_B.isApprox(state_expected.omega_B, kTol));
+
+}
+
+TEST(Integrator, EulerEvaluatesStateDependentTorque) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d(0.5, -0.8, 1.2)
+    };
+
+    const double time = 2.0;
+    const double dt = 0.1;
+    const double k = 2.0;
+
+
+    const TorqueModel torque_model =
+        [k](double, const RigidBodyState& state)
+        -> Eigen::Vector3d {
+            return - k * state.omega_B;
+        };
+
+    const RigidBodyState state_expected{
+        Quaternion(1.0, -0.025, 0.04, -0.06).normalized(),
+        Eigen::Vector3d(0.475, -0.76, 1.14)
+    };
+
+    const RigidBodyState state_model = eulerStep(inertia_B, state, torque_model, time, dt);
+
+    EXPECT_TRUE(state_model.q_BI.isApprox(state_expected.q_BI, kTol));
+    EXPECT_TRUE(state_model.omega_B.isApprox(state_expected.omega_B, kTol));
+
+}
+
+TEST(Integrator, EulerRejectsEmptyTorqueModel) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d::Zero()
+    };
+
+    const double time = 0.0;
+    const double dt = 0.1;
+
+    const TorqueModel torque_model;
+
+    EXPECT_THROW(
+    eulerStep(inertia_B, state, torque_model, time, dt),
+    std::invalid_argument
+    );
+}
+
+TEST(Integrator, EulerRejectsNonFiniteTime) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d(0.5, -0.8, 1.2)
+    };
+
+    const double time_NaN = std::numeric_limits<double>::quiet_NaN();
+    const double time_infp = std::numeric_limits<double>::infinity();
+    const double time_infm = -std::numeric_limits<double>::infinity();
+
+    const double dt = 0.1;
+
+    const TorqueModel torque_model =
+        [](double, const RigidBodyState&)
+        -> Eigen::Vector3d {
+            return Eigen::Vector3d::Zero();
+        };
+
+    EXPECT_THROW(
+        eulerStep(inertia_B, state, torque_model, time_NaN, dt),
+        std::invalid_argument
+        );
+
+    EXPECT_THROW(
+        eulerStep(inertia_B, state, torque_model, time_infp, dt),
+        std::invalid_argument
+        );
+    EXPECT_THROW(
+        eulerStep(inertia_B, state, torque_model, time_infm, dt),
+        std::invalid_argument
+        );
+}
+
+// --- RK4: generalized torque model -------------------------------------------
+
+TEST(Integrator, RK4ConstantTorqueModelMatchesConstantTorque) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 2.0, 0.0, 0.0,
+                 0.0, 3.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion(0.5, 0.5, 0.5, 0.5),
+        Eigen::Vector3d(0.5, -0.8, 1.2)
+    };
+
+    const Eigen::Vector3d torque_B = Eigen::Vector3d(0.2, -0.4, 0.6);
+
+    const double time = 2.0;
+    const double dt = 0.1;
+    
+    const TorqueModel torque_model =
+        [torque_B](double, const RigidBodyState&) {
+            return torque_B;
+        };
+
+    const RigidBodyState state_model = rk4Step(inertia_B, state, torque_model, time, dt);
+    const RigidBodyState state_const = rk4Step(inertia_B, state, torque_B, dt);
+
+    EXPECT_TRUE(state_model.q_BI.isApprox(state_const.q_BI, kTol));
+    EXPECT_TRUE(state_model.omega_B.isApprox(state_const.omega_B, kTol));
+
+}
+
+TEST(Integrator, RK4EvaluatesTimeDependentTorque) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d::Zero()
+    };
+
+    const double time = 2.0;
+    const double dt = 0.1;
+
+
+    const TorqueModel torque_model =
+        [](double time, const RigidBodyState&) {
+            return Eigen::Vector3d(0.0, 0.0, 4 * time);
+        };
+
+    const Eigen::Vector3d omega_expected(0.0, 0.0, 0.205);
+
+    const RigidBodyState state_model = rk4Step(inertia_B, state, torque_model, time, dt);
+
+    EXPECT_NEAR(state_model.q_BI.norm(), 1.0, kTol);
+    EXPECT_TRUE(state_model.omega_B.isApprox(omega_expected, kTol));
+
+}
+
+TEST(Integrator, RK4EvaluatesStateDependentTorque) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d(0.5, -0.8, 1.2)
+    };
+
+    const double time = 2.0;
+    const double dt = 0.1;
+    const double k = 2.0;
+    const double z = -k * dt / 4.0;
+
+    const double factor =
+        1.0 + z
+        + std::pow(z, 2) / 2.0
+        + std::pow(z, 3) / 6.0
+        + std::pow(z, 4) / 24.0;
+    
+    const Eigen::Vector3d omega_expected = factor * state.omega_B;
+
+    const TorqueModel torque_model =
+        [k](double, const RigidBodyState& state)
+        -> Eigen::Vector3d {
+            return - k * state.omega_B;
+    };
+    
+    const RigidBodyState state_model = rk4Step(inertia_B, state, torque_model, time, dt);
+
+    EXPECT_NEAR(state_model.q_BI.norm(), 1.0, kTol);
+    EXPECT_TRUE(state_model.omega_B.isApprox(omega_expected, kTol));
+
+}
+
+TEST(Integrator, RK4RejectsEmptyTorqueModel) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d::Zero()
+    };
+
+    const double time = 0.0;
+    const double dt = 0.1;
+
+    const TorqueModel torque_model;
+
+    EXPECT_THROW(
+        rk4Step(inertia_B, state, torque_model, time, dt),
+        std::invalid_argument
+    );
+}
+
+TEST(Integrator, RK4RejectsNonFiniteTime) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d(0.5, -0.8, 1.2)
+    };
+
+    const double time_NaN = std::numeric_limits<double>::quiet_NaN();
+    const double time_infp = std::numeric_limits<double>::infinity();
+    const double time_infm = -std::numeric_limits<double>::infinity();
+
+    const double dt = 0.1;
+
+    const TorqueModel torque_model =
+        [](double, const RigidBodyState&)
+        -> Eigen::Vector3d {
+            return Eigen::Vector3d::Zero();
+    };
+
+    EXPECT_THROW(
+        rk4Step(inertia_B, state, torque_model, time_NaN, dt),
+        std::invalid_argument
+    );
+    EXPECT_THROW(
+        rk4Step(inertia_B, state, torque_model, time_infp, dt),
+        std::invalid_argument
+    );
+    EXPECT_THROW(
+        rk4Step(inertia_B, state, torque_model, time_infm, dt),
+        std::invalid_argument
+    );
+}
+
+TEST(Integrator, RK4RejectsOverflowingStageTime) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d::Zero()
+    };
+
+    const double time = std::numeric_limits<double>::max();
+    const double dt = std::numeric_limits<double>::max();
+
+    const TorqueModel torque_model =
+        [](double, const RigidBodyState&)
+        -> Eigen::Vector3d {
+            return Eigen::Vector3d::Zero();
+    };
+
+    EXPECT_THROW(
+        rk4Step(inertia_B, state, torque_model, time, dt),
+        std::invalid_argument
+    );
+}
+
+TEST(Integrator, RK4RejectsNonFiniteIntermediateTorque) {
+    Eigen::Matrix3d inertia_B;
+    inertia_B << 4.0, 0.0, 0.0,
+                 0.0, 4.0, 0.0,
+                 0.0, 0.0, 4.0;
+
+    const RigidBodyState state{
+        Quaternion::Identity(),
+        Eigen::Vector3d::Zero()
+    };
+
+    const double time = 2.0;
+    const double dt = 0.1;
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+
+    const TorqueModel torque_model =
+        [nan](double time, const RigidBodyState&)
+        -> Eigen::Vector3d {
+            if(time < 2.025) {
+                return Eigen::Vector3d::Zero();
+            } else {
+                return Eigen::Vector3d(0.0, 0.0, nan);
+            }
+        };
+
+    EXPECT_THROW(
+        rk4Step(inertia_B, state, torque_model, time, dt),
+        std::invalid_argument
+    );
+
 }

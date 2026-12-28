@@ -1,6 +1,7 @@
 #pragma once
 
 #include "sac/dynamics/RigidBody.hpp"
+#include "sac/propagation/TorqueModel.hpp"
 
 #include <vector>
 #include <cstddef>
@@ -27,6 +28,15 @@ std::vector<SimulationSample> simulate(
     const double dt,
     const std::size_t num_steps,
     const IntegrationMethod method
-); 
+);
+
+std::vector<SimulationSample> simulate(
+    const Eigen::Matrix3d& inertia_B,
+    const sac::dynamics::RigidBodyState& initial_state,
+    const TorqueModel& torque_model,
+    double dt,
+    std::size_t num_steps,
+    IntegrationMethod method
+);
 
 } // namespace sac::propagation

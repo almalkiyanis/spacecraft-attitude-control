@@ -434,15 +434,43 @@ Numerical follow-up: both integrators reject a non-finite final angular velocity
 
 Build cleanup: the redundant quaternion source has been removed from `sac_dynamics`; it links `sac_attitude` instead. The propagation library links `sac_dynamics`. Accidentally tracked CMake artifacts under `uild/` were removed in the CSV implementation commit; the regular `build/` directory is ignored.
 
-Release target (tag/release publication pending):
+Published release: [`v0.1.0 - Attitude Propagation Core`](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0).
 
-`v0.1.0 - attitude kinematics and rigid-body propagation`
+---
+
+## Milestone 7 - Generalized numerical propagation
+
+**Status: COMPLETE**
+
+Implemented:
+
+- [x] `TorqueModel`: callable receiving simulation time in seconds and the coupled rigid-body state, returning a body-frame torque in N m.
+- [x] Euler overload evaluates the model once at the initial state and time.
+- [x] RK4 overload evaluates the model at all four stage times and matching stage states, using normalized intermediate attitudes.
+- [x] Constant-torque overloads remain compatible; constant RK4 and simulation interfaces delegate to the generalized implementations.
+- [x] `simulate()` passes each sample's initial time to the integrator; timestamps still use index-based time calculation.
+- [x] Reject empty models, non-finite times, non-finite RK4 stage times and invalid returned torques.
+- [x] Preserve physical validation for zero-step simulation, evaluating the model at t = 0.
+
+Validation:
+
+- [x] 5 new Euler tests: constant model equivalence, time dependence, state dependence, empty model and non-finite time.
+- [x] 7 new RK4 tests: the analogous cases plus stage-time overflow and non-finite intermediate torque.
+- [x] 6 new simulator tests: constant model trajectory equivalence, analytical rate trajectories for time- and state-dependent torque, empty model, non-finite torque during propagation and zero-step model output validation.
+- [x] All six CTest executables passing in the latest reported local run; 52 propagation unit tests (34 integrator, 15 simulator and 3 CSV).
+- [x] Ideal angular-rate damping experiment with asymmetric inertia, `tau_B = -k omega_B`, k = 1 N m s/rad; RK4, dt = 0.01 s, 20 s total.
+- [x] Python analysis of angular velocity components, rotational kinetic energy and angular speed, with three tracked figures in `docs/figures/`.
+- [x] Code committed and pushed to GitHub; updated mathematical conventions and reproduction instructions.
+
+The state-dependent spherical-inertia benchmark verifies exponential rate decay; the time-dependent spherical benchmark verifies angular rates against the analytical solution. The asymmetric demonstration illustrates the expected power dissipation, not exact exponential decay or a verified attitude-tracking law. The constant-torque convergence benchmark remains a regression test; a dedicated non-autonomous/attitude-dependent convergence study and a quantitative damping work-energy residual remain useful follow-up validation. Models should be deterministic and finite at all evaluation times; actuator limits and environment models are outside this milestone.
+
+Reproduce with `examples/angular_velocity_damping.cpp` and `scripts/analyze_damping.py`; see the README.
 
 ---
 
 # Future milestones
 
-Milestones 0–6 form the validated baseline for the next development phase. The following work is planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
+Milestones 0-7 form the validated baseline for the next development phase. The following work is planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
 
 ## Early visualization checkpoint (after Milestone 6)
 
@@ -455,19 +483,9 @@ A lightweight, offline 3D attitude replay can be developed before the full ADCS 
 
 This checkpoint is optional and can evolve alongside the following milestones; it is not a dependency for the next physics module.
 
-## Milestone 7 - Generalized numerical propagation
-
-**Status: NEXT**
-
-- Generalize constant body-frame torque to a callable torque model depending on time and the current state.
-- Evaluate the model consistently at every RK4 stage, with the appropriate stage time and stage state.
-- Retain the existing constant-torque interface as a convenience or compatible wrapper.
-- Separate dynamics, numerical propagation and scenario configuration without introducing unnecessary abstractions.
-- Validate zero/constant torque equivalence, a time-dependent analytical benchmark, state-dependent torque and integrator convergence.
-
 ## Milestone 8 - Space environment models
 
-**Status: PLANNED**
+**Status: NEXT**
 
 - Prescribed orbit and orbital reference frames (initially circular/Keplerian as appropriate); full translational propagation can be a later extension.
 - Gravity-gradient torque and frame transformations.
@@ -596,9 +614,12 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Prepare and tag the `v0.1.0` release after documentation review, then start Milestone 7.
+Start Milestone 8: space environment models.
 
-1. Design the time/state-dependent torque-model interface and its constant-torque compatibility.
-2. Derive the stage evaluation times and states for RK4 with a non-autonomous right-hand side.
-3. Implement and unit-test the generalized propagation path, preserving the existing benchmarks.
-4. Optionally begin the early 3D CSV replay as an independent visualization checkpoint using the validated trajectories.
+1. Define a prescribed orbit and orbital-frame conventions, initially using a simple circular orbit.
+2. Derive the gravity-gradient torque, including inertial-to-body transformations and units.
+3. Implement and validate the gravity-gradient model using limiting cases and known directions; integrate it through `TorqueModel`.
+4. Introduce the idealized magnetic-field model and magnetic torque, then validate frame and unit consistency.
+5. Optionally begin the early 3D CSV replay as an independent visualization checkpoint.
+
+The `v0.2.0` release remains the target after environment, sensors and attitude estimation.

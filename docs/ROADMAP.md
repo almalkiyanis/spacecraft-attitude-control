@@ -20,6 +20,7 @@ Target workload: approximately 5-8 hours per week.
 
 - C++ is the simulation core.
 - Python is used mainly for validation, plotting, analysis and later Monte Carlo studies.
+- Svelte/Three.js (Vite) provide offline trajectory visualization; numerical truth remains in the C++ core. Viewer unit tests use the native Node.js test runner.
 - Eigen is used for vectors and matrices. A custom Vector3 implementation will not be created.
 - GoogleTest + CTest are used for unit testing.
 - CMake is used for project configuration and builds.
@@ -468,20 +469,33 @@ Reproduce with `examples/angular_velocity_damping.cpp` and `scripts/analyze_damp
 
 ---
 
+## Checkpoint 7.5 - Early 3D attitude trajectory replay
+
+**Status: COMPLETE**
+
+Implemented:
+
+- [x] Svelte/Three.js viewer under `viewer/`, with a simple spacecraft model, orbitable camera, and inertial/body axes.
+- [x] Load the locally generated ideal angular-rate damping CSV (2,001 states over 20 s); C++ remains the source of truth, with no dynamics integration in the viewer.
+- [x] Convert the scalar-first passive Hamilton quaternion `q_BI = [q0,q1,q2,q3]` to the body-to-world rendering quaternion `[-q1,-q2,-q3,q0]` (Three.js component order).
+- [x] Locate bracketing timestamps with binary search; interpolate attitude with SLERP and body angular rate with linear interpolation.
+- [x] Playback driven by elapsed frame time, with play/pause, reset, a time readout, and timeline scrubbing.
+
+Validation:
+
+- [x] Eight JavaScript unit tests: identity and known +90-degree rotation, CSV column order, SLERP/LERP, nonuniform timestamp search, endpoints, invalid times and insufficient samples.
+- [x] Eight tests passing and successful Vite production build in the latest reported local run.
+- [x] Local visual replay of the damping trajectory, including the reference frames and playback controls.
+
+Reproduce by generating the C++ damping CSV, copying it into `viewer/public/data/`, and running `npm ci`, `npm test` and `npm run dev` in `viewer/`. Detailed instructions: [viewer README](../viewer/README.md).
+
+Scope and follow-up: the viewer expects valid simulator output (unit quaternions, finite values, zero initial time, strictly increasing timestamps). Parser validation for malformed CSV, a dedicated quaternion sign-equivalence interpolation test, automated UI regression tests, playback speed, telemetry readouts and scenario selection remain future improvements. The local viewer does not yet display orbital motion, estimated attitude or actuators.
+
+---
+
 # Future milestones
 
-Milestones 0-7 form the validated baseline for the next development phase. The following work is planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
-
-## Early visualization checkpoint (after Milestone 6)
-
-A lightweight, offline 3D attitude replay can be developed before the full ADCS stack is complete. A Svelte/Three.js front end is a candidate based on the existing project workflow. The C++ simulator remains the source of truth.
-
-- Load timestamped trajectory CSV data and display a simple spacecraft model and inertial/body axes.
-- Implement play/pause, time scrubbing, playback speed and a synchronized attitude/angular-rate readout.
-- Convert the scalar-first passive quaternion to the rendering engine's body-to-world convention; verify identity, known 90-degree rotations and interpolation of q/-q.
-- Replay the existing torque-free example rather than inventing unvalidated dynamics in the viewer.
-
-This checkpoint is optional and can evolve alongside the following milestones; it is not a dependency for the next physics module.
+Milestones 0-7 and checkpoint 7.5 form the baseline for the next development phase. The following work is planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
 
 ## Milestone 8 - Space environment models
 
@@ -620,6 +634,6 @@ Start Milestone 8: space environment models.
 2. Derive the gravity-gradient torque, including inertial-to-body transformations and units.
 3. Implement and validate the gravity-gradient model using limiting cases and known directions; integrate it through `TorqueModel`.
 4. Introduce the idealized magnetic-field model and magnetic torque, then validate frame and unit consistency.
-5. Optionally begin the early 3D CSV replay as an independent visualization checkpoint.
+5. Extend the existing 3D CSV replay when useful for visualizing the new environment scenarios; keep orbital dynamics and torque calculations in C++.
 
 The `v0.2.0` release remains the target after environment, sensors and attitude estimation.

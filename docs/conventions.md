@@ -4,12 +4,13 @@ This document defines the mathematical and physical conventions used throughout 
 
 ## Reference frames
 
-I : nominal inertial frame used by the simulator (fixed, non-rotating)
-B : body frame (attached to the rigid-body, rotates with it)
+- I : nominal inertial frame used by the simulator (fixed, non-rotating); its origin is at the central body for the prescribed orbit.
+- B : body frame (attached to the rigid body, rotates with it); inertia is defined about the spacecraft center of mass.
+- O : local orbital frame (radial-transverse-normal, RTN), defined from the spacecraft's inertial orbital position and velocity.
 
 ## Coordinate system handedness
 
-Right-handed, orthonormal (x,y,z), in either frame (I or B)
+Right-handed, orthonormal axes in all three frames (I, B and O).
 
 ## Vector notation
 
@@ -17,8 +18,9 @@ A physical vector v has no "coordinates" of its own; what changes is its numeric
 
     v_I : coordinates of v expressed in the basis of frame I
     v_B : coordinates of v expressed in the basis of frame B
+    v_O : coordinates of v expressed in the basis of frame O
 
-Both columns represent the same physical vector, not different vectors
+All three columns represent the same physical vector, not different vectors. Rotation matrices re-express vectors without translating their origins.
 
 ## Rotation matrix notation
 
@@ -480,3 +482,120 @@ The scalar damping gain has units N m per rad/s. With constant body-frame inerti
 Thus damping dissipates rotational kinetic energy. Unlike torque-free motion, conservation of T is not expected. Inertial angular momentum is also not conserved under a nonzero applied net torque. For spherical inertia I_B = J Id_3, an analytical rate benchmark is omega_B(t) = omega_B(0) exp(-kt/J). For asymmetric inertia the gyroscopic term generally couples the axes, so the same scalar exponential is not an exact rate solution. The example demonstrates ideal angular-rate damping, without targeting a specific attitude or modeling actuator constraints.
 
 See the [README](../README.md#numerical-validation) for scenario parameters, results and reproduction instructions.
+
+## Orbital environment
+
+### Prescribed circular orbit
+
+The central body is idealized as a point mass (or a spherically symmetric gravitating body outside its surface). The spacecraft follows a prescribed circular orbit in the inertial xy-plane, with prograde motion about +z_I and initial position along +x_I.
+
+    r > 0                 orbital radius, measured from the central body's center [m]
+    mu = GM > 0           central-body gravitational parameter [m^3/s^2]
+    t                     time relative to the initial orbital state [s]
+    n = sqrt(mu/r^3)      mean motion [rad/s]
+    T_orbit = 2 pi/n     orbital period [s]
+
+With theta = n t,
+
+    r_I(t) = r [cos(theta), sin(theta), 0]^T
+    v_I(t) = r n [-sin(theta), cos(theta), 0]^T
+
+`CircularOrbit::meanMotion()` evaluates sqrt(mu/r)/r. `stateAt(t)` returns an `OrbitalState` containing r_I and v_I. Velocity is the derivative of inertial position. Negative time is supported. The analytical specific orbital invariants are
+
+    ||r_I|| = r
+    ||v_I|| = r n = sqrt(mu/r)
+    r_I · v_I = 0
+    epsilon = ||v_I||^2/2 - mu/r = -mu/(2r)
+    h_I = r_I × v_I = [0, 0, sqrt(mu r)]^T.
+
+The specific energy has units m^2/s^2 and the specific angular momentum has units m^2/s. The benchmark r = 4 m, mu = 16 m^3/s^2 gives n = 0.5 rad/s, T_orbit = 4 pi s, speed 2 m/s, epsilon = -2 m^2/s^2 and h_I = [0, 0, 8]^T m^2/s.
+
+This is not a numerical translational integrator: orbital translation is independent of the attitude and there is no thrust, orbit decay or eccentricity/inclination propagation. Finite, strictly positive r and mu and finite t are required. Extreme but finite combinations can still cause unrepresentable derived quantities or loss of trigonometric phase accuracy.
+
+### Local orbital frame (RTN)
+
+Let e_R, e_T and e_N be unit vectors expressed in inertial coordinates:
+
+    e_R = r_I / ||r_I||                  radial, pointing away from the central body
+    e_N = (r_I × v_I) / ||r_I × v_I||     normal, aligned with orbital angular momentum
+    e_T = e_N × e_R                      transverse, in the orbital plane
+
+The ordering is right-handed: e_R × e_T = e_N. In general e_T is not the velocity direction; for the prescribed circular orbit they coincide.
+
+The passive inertial-to-orbital matrix returned by `rtnRotationMatrix(state)` stores these axes as **rows**:
+
+    R_OI = [ e_R^T ]
+           [ e_T^T ]
+           [ e_N^T ]
+
+    a_O = R_OI a_I
+    R_IO = R_OI^T
+    a_I = R_IO a_O
+
+In exact arithmetic R_OI R_OI^T = Id_3 and det(R_OI) = +1. The columns of R_IO are the RTN axes expressed in I. With our passive attitude convention, the orbital-to-body transformation is
+
+    R_BO = R_BI R_IO = R_BI R_OI^T.
+
+For a general nondegenerate orbit state, r_O = R_OI r_I = [||r_I||, 0, 0]^T and v_O = R_OI v_I = [v_R, v_T, 0]^T, where
+
+    v_R = e_R · v_I
+    v_T = ||r_I × v_I|| / ||r_I|| > 0.
+
+These are coordinate projections of central-body-relative inertial vectors, not positions relative to a spacecraft-centered origin or derivatives in a rotating coordinate system. In particular, for the circular orbit r_O = [r, 0, 0]^T is constant even though the projected inertial velocity v_O = [0, r n, 0]^T is nonzero. Differentiating rotating-frame coordinates requires the frame rotation term, which is not implemented in this API.
+
+Sanity checks for the prescribed orbit:
+
+- At t = 0 the frames coincide: R_OI = Id_3.
+- At t = T_orbit/4, the inertial radial direction is +y_I, transverse direction is -x_I and normal is +z_I. Thus
+
+      R_OI = [  0  1  0 ]
+             [ -1  0  0 ]
+             [  0  0  1 ]
+
+The implementation requires finite position/velocity components, finite strictly positive stable norms and a well-defined orbital plane. It normalizes both inputs before computing their cross product so the degeneracy threshold is dimensionless:
+
+    ||e_R × (v_I / ||v_I||)|| = |sin(angle(r_I, v_I))| > 1e-12.
+
+Parallel, antiparallel and nearly collinear states are rejected with `std::invalid_argument`. Positive independent scaling of position and velocity does not alter RTN axes. This threshold guards against degeneracy, not a general accuracy guarantee arbitrarily close to it.
+
+### Gravity-gradient torque
+
+The gravity gradient is the variation of the central-body gravitational field across an extended spacecraft. To leading order in spacecraft dimensions divided by orbital radius, the gravitational tidal acceleration relative to the spacecraft center of mass is
+
+    delta_a_B ≈ (mu/r^3) (3 r_hat_B r_hat_B^T - Id_3) rho_B,
+
+where rho_B denotes a mass element's displacement from the spacecraft center of mass, and r_hat_B is the unit vector in the outward radial direction.
+
+Integrating rho_B × delta_a_B over the mass distribution gives the leading-order gravity-gradient torque:
+
+    r_B = R_BI r_I
+    r = ||r_B||
+    r_hat_B = r_B / r
+
+    tau_gg,B = (3 mu/r^3) r_hat_B × (I_B r_hat_B).
+
+Here I_B is the spacecraft's inertia tensor about its center of mass, expressed in body coordinates [kg m^2]; r_B is the central-body-center-to-spacecraft-center-of-mass vector expressed in the body basis [m], not the location of the central body relative to the spacecraft origin. The factor mu/r^3 has units s^-2, so the torque has units N m. Use the cross-product order shown above. No orbital-frame transformation is needed to compute this torque.
+
+Consequences used in the unit tests:
+
+- Spherical inertia or radial alignment with a principal inertia axis gives zero torque.
+- The torque is orthogonal to r_B.
+- Replacing r_B by -r_B leaves the torque unchanged because both cross-product arguments reverse sign.
+- For a fixed radial direction and inertia, torque scales as mu/r^3.
+- For diagonal inertia diag(I_x, I_y, I_z), writing r_hat_B = (x, y, z),
+
+      tau_gg,B = (3 mu/r^3) [(I_z-I_y) y z, (I_x-I_z) z x, (I_y-I_x) x y]^T.
+
+For I_B = diag(2, 3, 4) kg m^2, r_B = (3, 4, 0) m and mu = 125 m^3/s^2, r = 5 m, r_hat_B = (0.6, 0.8, 0) and tau_gg,B = (0, 0, 1.44) N m.
+
+`gravityGradientTorque(inertia_B, r_B, mu)` uses the existing inertia validator, a stable norm and the factor 3 (((mu/r)/r)/r). It rejects invalid inertia, nonpositive or nonfinite mu, and a position with nonfinite components or nonpositive/nonfinite norm. A nonfinite computed torque produces `std::overflow_error`. Underflow and accuracy for extreme finite parameter combinations are not guaranteed.
+
+### Planned coupling to attitude propagation
+
+The environment functions above are independently unit-tested. The next step is to connect them through the existing `TorqueModel` callable, evaluating
+
+    orbital_state = orbit.stateAt(t_stage)
+    r_B = R_BI(q_BI_stage) orbital_state.r_I
+    tau_B = gravityGradientTorque(I_B, r_B, mu)
+
+using the integrator's evaluation time and attitude, including the normalized RK4 intermediate attitudes. The torque then enters the rigid-body Euler equations in B. This will model a changing orbital radial direction and the changing spacecraft attitude without feeding attitude back into translational motion. Complete gravity-gradient trajectories, magnetic field/torque and disturbance composition are not yet implemented.

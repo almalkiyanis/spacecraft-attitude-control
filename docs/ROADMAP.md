@@ -515,14 +515,19 @@ Scope and follow-up: the viewer expects valid simulator output (unit quaternions
 - [x] `gravityGradientTorque(inertia_B, r_B, mu)` evaluates the leading-order central-gravity tidal torque in body coordinates.
 - [x] Use the existing inertia-tensor validator, stable radial norm, unit radial vector and sequential divisions for the inverse-cube factor. Reject invalid inputs and non-finite torque results.
 - [x] 13 unit tests: spherical inertia and principal-axis zero torque; analytical torque, inverse-cube radius and linear μ scaling; non-diagonal inertia, torque orthogonality, radial reversal invariance; invalid inertia, gravitational parameter and position, and numerical overflow.
-- [x] Register the three environment test executables in CMake/CTest. Latest reported local result: all 34 environment unit tests and all nine CTest targets passed.
+- [x] Register the three environment unit-test executables in CMake/CTest. All 34 environment unit tests passed in the reported local run at completion of this step.
 
 ### 8.4 Gravity-gradient trajectory integration
 
-- [ ] Construct a gravity-gradient `TorqueModel` that obtains `r_I(t)` from the prescribed orbit, computes `r_B = R_BI(q_BI) r_I(t)` from the propagated attitude, and evaluates the body-frame torque.
-- [ ] Exercise the callback at the actual RK4 stage times and stage attitudes.
-- [ ] Add a reproducible gravity-gradient motion example and integration tests; compare limiting cases and known equilibria, orbital-frame attitude behavior and timestep refinement.
-- [ ] Export trajectories and analyze attitude, angular velocity and torque using Python. Extend the viewer when justified by the scenario.
+**Status: COMPLETE**
+
+- [x] Construct a gravity-gradient `TorqueModel` in `examples/gravity_gradient_motion.cpp` that obtains `r_I(t)` from the prescribed orbit, computes `r_B = R_BI(q_BI) r_I(t)` from the propagated attitude, and evaluates the body-frame torque.
+- [x] Use the existing RK4 stage evaluation interface with the corresponding stage time and normalized attitude.
+- [x] Add three integration tests in `tests/environment/test_gravity_gradient_integration.cpp`: spherical-inertia motion matches zero-torque propagation, synchronous principal-axis alignment remains in RTN equilibrium, and timestep refinement improves the combined attitude/rate error against a fine numerical reference.
+- [x] Register the integration-test executable in CMake/CTest. Latest reported local result: 37 environment tests (34 unit + 3 integration) and all ten CTest targets passed.
+- [x] Produce a gravity-gradient attitude experiment and export `build/results/gravity_gradient_motion.csv`: circular radius 7,000 km, μ = 3.986 × 10¹⁴ m³/s², inertia diag(2, 3, 4) kg·m², initial +20° relative yaw, synchronous initial inertial rate, RK4 over three orbits with 2,000 steps per orbit.
+- [x] Analyze relative attitude/rate and reconstructed planar gravity-gradient torque using `scripts/analyze_gravity_gradient.py`; track [the validation figure](figures/gravity_gradient_motion.png). Observed librations of approximately ±20° with period about 1.19 orbital periods, consistent with the 1.191 nonlinear analytical prediction. Reported maximum relative effective libration-energy error: 1.037 × 10⁻¹² over 6,000 steps.
+- Optional visualization follow-up: extend the viewer with orbital position, RTN axes and scenario selection. The existing offline attitude replay remains unchanged; this is not required to complete the gravity-gradient core.
 
 ### 8.5 Magnetic environment and disturbance composition
 
@@ -530,7 +535,7 @@ Scope and follow-up: the viewer expects valid simulator output (unit quaternions
 - [ ] Magnetic torque and its transformation/geometry tests.
 - [ ] Compose environmental torque models and validate their combined trajectory behavior.
 
-Scope: prescribed circular translation rather than a coupled translational integrator; RTN construction also supports nondegenerate noncircular states. The RTN API re-expresses vectors, not derivatives of coordinates in the rotating frame. Gravity-gradient torque assumes an ideal central gravity field and spacecraft dimensions much smaller than orbital radius. Extreme finite orbital parameters/times can still produce overflow, underflow or loss of phase accuracy; further representability checks and conditioning tests near degenerate RTN geometries are deferred. The three implemented models are unit-tested but not yet integrated into a complete attitude trajectory. Aerodynamic and solar-radiation pressure torques remain optional later extensions.
+Scope: prescribed circular translation rather than a coupled translational integrator; RTN construction also supports nondegenerate noncircular states. The RTN API re-expresses vectors, not derivatives of coordinates in the rotating frame. Gravity-gradient torque assumes an ideal central gravity field and spacecraft dimensions much smaller than orbital radius. Extreme finite orbital parameters/times can still produce overflow, underflow or loss of phase accuracy; further representability checks and conditioning tests near degenerate RTN geometries are deferred. The three implemented models are unit-tested, and the prescribed orbit and gravity-gradient model also drive the validated attitude trajectory example. Its Python torque plot is reconstructed analytically for planar motion, rather than logging full three-dimensional torque; general orbital-frame attitude diagnostics and automated figure export are future improvements. Aerodynamic and solar-radiation pressure torques remain optional later extensions.
 
 See [conventions](conventions.md#orbital-environment) for frames, equations, units and benchmark values.
 
@@ -661,12 +666,12 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Continue Milestone 8 with the first orbit-dependent attitude simulation (8.4).
+Continue Milestone 8 with the magnetic environment and disturbance composition (8.5).
 
-1. Use `CircularOrbit::stateAt(time)` to obtain the inertial radial position at each torque evaluation.
-2. Use the current attitude quaternion to obtain `R_BI` and calculate `r_B = R_BI r_I`. Evaluate `gravityGradientTorque(inertia_B, r_B, mu)` through the existing `TorqueModel` interface.
-3. Create a reproducible gravity-gradient motion example, then validate limiting cases, the rotating orbital-frame geometry and timestep refinement with integration tests and Python diagnostics.
-4. Implement and validate an idealized magnetic dipole field and magnetic torque, followed by disturbance torque composition.
-5. Extend the existing 3D CSV replay when useful for visualizing the new environment scenarios; keep orbital and attitude calculations in C++.
+1. Define an explicitly idealized static Earth magnetic dipole model, including its moment/direction, inertial-frame field equation and SI units.
+2. Implement the field evaluation at the spacecraft's prescribed inertial orbital position. Validate field direction, limiting axial/equatorial cases, inverse-cube radius scaling and invalid inputs.
+3. Transform the field into body coordinates using the propagated attitude. Implement magnetic torque from a body-frame dipole moment and a body-frame magnetic field, with direction, orthogonality, magnitude, units and degenerate-case tests.
+4. Integrate and compose environmental torques through the existing `TorqueModel` interface; validate the combined attitude trajectory.
+5. Extend the existing 3D replay when useful for visualizing new scenarios, keeping physics calculations in C++.
 
 The `v0.2.0` release remains the target after environment, sensors and attitude estimation.

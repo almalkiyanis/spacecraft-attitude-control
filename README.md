@@ -4,7 +4,7 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** Milestones 0-7 and visualization checkpoint 7.5 complete. The fixed-step attitude propagation core is validated using analytical benchmarks, torque-free conservation diagnostics, timestep refinement and time- and state-dependent torque models. All six CTest executables passed in the latest reported local run. The [v0.1.0 release](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0) covers the original propagation core; the generalized torque interface is on `main`. The offline 3D viewer has eight passing JavaScript tests and a successful production build in the latest reported local run. Next: space environment models. See the [roadmap](docs/ROADMAP.md).
+> **Status:** Milestones 0-7 and visualization checkpoint 7.5 complete; Milestone 8 (space environment) in progress. The circular orbit, RTN frame and gravity-gradient torque models are implemented and independently tested. All nine CTest targets passed in the latest reported local run, including 34 environment unit tests. The [v0.1.0 release](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0) covers the original propagation core; the generalized torque interface and environment modules are on `main`. The offline 3D viewer has eight passing JavaScript tests and a successful production build in its latest reported local run. Next: integrate gravity-gradient torque into attitude propagation. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -16,6 +16,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 - **Validated rotational dynamics.** Inertia-tensor validation, angular momentum, rotational kinetic energy and Euler's rigid-body equations are implemented in a separate dynamics module. Cholesky factorization solves the angular-acceleration system without explicitly inverting the inertia tensor.
 - **Validated numerical propagation.** Forward Euler and fourth-order Runge-Kutta advance the coupled attitude and angular-rate state, with quaternion renormalization. Analytical benchmarks verify first- and fourth-order attitude convergence, respectively, and RK4's improved accuracy in the tested scenario.
 - **Generalized torque models.** `TorqueModel` evaluates the net body-frame torque as a function of time and the coupled state. Euler evaluates it at the start of a step; RK4 evaluates it at each stage with the corresponding time and normalized stage attitude. Constant-torque overloads remain compatible with existing examples.
+- **Prescribed orbital environment.** Analytical circular orbit propagation, inertial-to-RTN vector transformations and gravity-gradient torque are implemented in `sac::environment`. Tests verify orbital invariants, frame geometry, torque direction and scaling, and invalid-input handling. Integration with the attitude simulator is the next step.
 - **Trajectory simulation.** A selectable Euler/RK4 simulation loop returns the initial state and every propagated state, with timestamps in seconds. Tests verify sampling, zero-step behavior and a complete forced-motion trajectory against its analytical solution.
 - **Precision-preserving CSV export.** A stable eight-column schema records time, scalar-first attitude and body-frame angular velocity. Floating-point output uses `max_digits10` and a locale-independent decimal point; tests check exact numerical round trips for representative values.
 - **Reproducible numerical experiments.** Three C++ examples, Python post-processing and versioned figures demonstrate torque-free motion, conservation drift, numerical convergence and ideal angular-rate damping.
@@ -28,14 +29,16 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 
 | Item | Convention |
 |---|---|
-| Frames | `I` inertial (fixed), `B` body |
+| Frames | `I` inertial (fixed), `B` body, `O` orbital (radial-transverse-normal, RTN) |
 | Attitude | Passive DCM `R_BI`: `v_B = R_BI v_I`, chained as `R_CI = R_CB R_BI` |
 | Quaternion | Hamilton, scalar-first `q = [q0, q1, q2, q3]`, unit norm for attitudes |
 | `q_BI` | `v_B = q_BI ⊗ v_I ⊗ q_BI*` (mirrors `R_BI`) |
 | Angular velocity | `ω_B`: body rate relative to `I`, expressed in `B` (what a gyro measures) |
 | Kinematics | `Ṙ_BI = -[ω_B]× R_BI`, `q̇_BI = -½ (0, ω_B) ⊗ q_BI` |
 | Dynamics | `I_B ω̇_B = τ_B - ω_B × (I_B ω_B)`, with constant body-frame inertia about the center of mass |
-| Units | SI units internally (radians, seconds, kg·m², N·m); degrees only at user-facing I/O |
+| Orbital state | `r_I`, `v_I`: central-body-relative position and velocity in inertial coordinates; `R_OI` expresses inertial vectors in RTN coordinates |
+| Gravity gradient | `r_B = R_BI r_I`; `τ_gg,B = (3μ/r³) r̂_B × (I_B r̂_B)` |
+| Units | SI units internally (m, m/s, m³/s² for μ, radians, seconds, kg·m², N·m); degrees only at user-facing I/O |
 
 `q` and `-q` represent the same attitude. Attitude comparisons account for this explicitly; future control laws must do likewise. Full details and derivations are in [`docs/conventions.md`](docs/conventions.md).
 
@@ -54,7 +57,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 6 | Numerical propagation: Euler, RK4, simulation, CSV and physical validation | ✅ Complete |
 | 7 | Generalized propagation: time- and state-dependent torques | ✅ Complete |
 | 7.5 | Early 3D attitude trajectory replay (offline) | ✅ Complete |
-| 8 | Environment: prescribed orbit, gravity gradient and magnetic field | ⏳ Next |
+| 8 | Environment: prescribed orbit, gravity gradient and magnetic field | 🚧 In progress |
 | 9 | Sensors: gyro, magnetometer and Sun sensor | ⏳ Planned |
 | 10 | Attitude determination: TRIAD, Wahba and QUEST | ⏳ Planned |
 | 11 | State estimation: Kalman filtering and MEKF | ⏳ Planned |
@@ -81,7 +84,26 @@ The `simulate()` function selects Euler or RK4 through `IntegrationMethod` and r
 The `writeTrajectoryCsv()` exports the timestamped trajectory to an eight-column CSV (`time_s,q0,q1,q2,q3,omega_B_x,omega_B_y,omega_B_z`). Three CSV tests verify the expected file contents, exact recovery of representative double-precision values and error handling for an invalid output path. At the end of Milestone 6, all six CTest executables passed (34 propagation unit tests: 22 integrator, 9 simulator and 3 CSV tests). The standalone examples and Python analyses below extend these tests to longer physical trajectories and systematic timestep refinement.
 
 
-Milestone 7 is complete: `TorqueModel` is a callable with signature `Eigen::Vector3d(double, const RigidBodyState&)`. Both step functions and `simulate()` accept the callable while retaining their constant-torque interfaces. The simulator starts at t = 0 and supplies the current sample time to the integrator. Tests cover constant-model equivalence, analytical time-dependent and state-dependent angular-rate benchmarks, invalid models, non-finite stage times and torque outputs, and zero-step validation. Eighteen new tests bring the propagation total to 52 (34 integrator, 15 simulator and 3 CSV tests). The latest reported local run passed all six CTest executables. The ideal damping example below exercises state feedback; it does not yet implement attitude tracking or actuator constraints.
+Milestone 7 is complete: `TorqueModel` is a callable with signature `Eigen::Vector3d(double, const RigidBodyState&)`. Both step functions and `simulate()` accept the callable while retaining their constant-torque interfaces. The simulator starts at t = 0 and supplies the current sample time to the integrator. Tests cover constant-model equivalence, analytical time-dependent and state-dependent angular-rate benchmarks, invalid models, non-finite stage times and torque outputs, and zero-step validation. Eighteen new tests bring the propagation total to 52 (34 integrator, 15 simulator and 3 CSV tests). At completion of Milestone 7, all six CTest executables passed in the reported local run. The ideal damping example below exercises state feedback; it does not yet implement attitude tracking or actuator constraints.
+
+### Milestone 8: Space environment (in progress)
+
+Three standalone models are implemented in `sac::environment`, with public headers under [include/sac/environment](include/sac/environment/) and tests under [tests/environment](tests/environment/).
+
+| Model | Validation | Unit tests |
+|---|---|---:|
+| `CircularOrbit` | Mean motion, period, analytical orbital states, periodicity, constant orbital radius/speed, orthogonality, specific energy/angular momentum and input validation | 11 |
+| `rtnRotationMatrix()` | Known frames, proper rotation, radial/velocity projections, positive rescaling invariance and rejection of degenerate states | 10 |
+| `gravityGradientTorque()` | Spherical and principal-axis zero torque, analytical magnitudes/directions, inverse-cube radius scaling, linear μ scaling, non-diagonal inertia, radial reversal symmetry, orthogonality and error handling | 13 |
+| **Total** | All nine CTest targets passed in the latest reported local run | **34** |
+
+For the circular-orbit analytical benchmark, radius 4 m and μ = 16 m³/s² give mean motion 0.5 rad/s, period 4π s, speed 2 m/s, specific orbital energy −2 m²/s² and specific angular momentum (0, 0, 8) m²/s. At a quarter orbit the position is (0, 4, 0) m and the velocity is (−2, 0, 0) m/s. These intentionally simple parameters isolate the analytical geometry rather than represent a real Earth orbit.
+
+The gravity-gradient benchmark with inertia diag(2, 3, 4) kg·m², body-frame position (3, 4, 0) m and μ = 125 m³/s² gives torque (0, 0, 1.44) N·m. Doubling the radius reduces the torque to one eighth.
+
+The orbit is prescribed, equatorial, prograde and circular around an ideal central body. The gravity gradient is a leading-order tidal approximation; translational feedback from attitude is not modeled. The RTN matrix transforms vector components, not the time derivatives of rotating-frame coordinates. Extreme finite inputs are not universally guaranteed to yield representable numerical results. See [environment conventions](docs/conventions.md#orbital-environment) for details.
+
+The next step is to evaluate the prescribed orbit and body-frame radial direction inside a `TorqueModel` at the integrator's stage times and attitudes, then validate complete gravity-gradient trajectories. An idealized magnetic field, magnetic torque and disturbance composition are still pending.
 
 ---
 
@@ -151,14 +173,18 @@ The plots show all three rate components approaching zero and energy decreasing.
 include/sac/attitude/   Attitude representation and kinematics headers
 include/sac/dynamics/   Rigid-body rotational dynamics header (RigidBody.hpp)
 include/sac/propagation/ Torque model, integrator, simulator and CSV export interfaces
+include/sac/environment/ Prescribed orbit, RTN frame and gravity-gradient interfaces
 src/attitude/           Attitude implementations
 src/dynamics/           Rigid-body dynamics implementation
 src/propagation/        Euler and RK4 integrators, trajectory simulator, CSV export
+src/environment/       Circular orbit, RTN frame and gravity-gradient implementation
 tests/attitude/         Rotation and quaternion unit tests
 tests/dynamics/         Rigid-body dynamics unit tests
 tests/propagation/      Integrator, convergence, simulator and CSV export tests
+tests/environment/     Circular orbit, RTN frame and gravity-gradient unit tests
 examples/              Torque-free motion, convergence and angular velocity damping
 scripts/               Python trajectory, convergence and damping analyses
+viewer/                Svelte/Three.js attitude replay and JavaScript tests
 docs/figures/          Versioned validation figures
 docs/conventions.md     Mathematical and physical conventions
 docs/ROADMAP.md         Milestones, validation plan and learning resources

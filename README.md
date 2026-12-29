@@ -4,7 +4,7 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** Milestones 0-7 and visualization checkpoint 7.5 complete; Milestone 8 (space environment) in progress. The circular orbit, RTN frame and gravity-gradient torque models are implemented and independently tested. All nine CTest targets passed in the latest reported local run, including 34 environment unit tests. The [v0.1.0 release](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0) covers the original propagation core; the generalized torque interface and environment modules are on `main`. The offline 3D viewer has eight passing JavaScript tests and a successful production build in its latest reported local run. Next: integrate gravity-gradient torque into attitude propagation. See the [roadmap](docs/ROADMAP.md).
+> **Status:** Milestones 0-7 and visualization checkpoint 7.5 complete; Milestone 8 (space environment) in progress. The circular orbit, RTN frame and gravity-gradient torque models are implemented and independently tested, and gravity-gradient attitude propagation is integrated and validated. All ten CTest targets passed in the latest reported local run, including 34 environment unit tests and three gravity-gradient integration tests. The [v0.1.0 release](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0) covers the original propagation core; the generalized torque interface and environment modules are on `main`. The offline 3D viewer has eight passing JavaScript tests and a successful production build in its latest reported local run. Next: idealized magnetic field and magnetic torque. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -16,10 +16,10 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 - **Validated rotational dynamics.** Inertia-tensor validation, angular momentum, rotational kinetic energy and Euler's rigid-body equations are implemented in a separate dynamics module. Cholesky factorization solves the angular-acceleration system without explicitly inverting the inertia tensor.
 - **Validated numerical propagation.** Forward Euler and fourth-order Runge-Kutta advance the coupled attitude and angular-rate state, with quaternion renormalization. Analytical benchmarks verify first- and fourth-order attitude convergence, respectively, and RK4's improved accuracy in the tested scenario.
 - **Generalized torque models.** `TorqueModel` evaluates the net body-frame torque as a function of time and the coupled state. Euler evaluates it at the start of a step; RK4 evaluates it at each stage with the corresponding time and normalized stage attitude. Constant-torque overloads remain compatible with existing examples.
-- **Prescribed orbital environment.** Analytical circular orbit propagation, inertial-to-RTN vector transformations and gravity-gradient torque are implemented in `sac::environment`. Tests verify orbital invariants, frame geometry, torque direction and scaling, and invalid-input handling. Integration with the attitude simulator is the next step.
+- **Prescribed orbital environment.** Analytical circular orbit propagation, inertial-to-RTN vector transformations and gravity-gradient torque are implemented in `sac::environment`. Tests verify orbital invariants, frame geometry, torque direction and scaling, and invalid-input handling. The gravity-gradient torque now drives attitude trajectories through the existing time- and state-dependent torque interface, with integration tests for limiting cases, orbital equilibrium and numerical refinement.
 - **Trajectory simulation.** A selectable Euler/RK4 simulation loop returns the initial state and every propagated state, with timestamps in seconds. Tests verify sampling, zero-step behavior and a complete forced-motion trajectory against its analytical solution.
 - **Precision-preserving CSV export.** A stable eight-column schema records time, scalar-first attitude and body-frame angular velocity. Floating-point output uses `max_digits10` and a locale-independent decimal point; tests check exact numerical round trips for representative values.
-- **Reproducible numerical experiments.** Three C++ examples, Python post-processing and versioned figures demonstrate torque-free motion, conservation drift, numerical convergence and ideal angular-rate damping.
+- **Reproducible numerical experiments.** Four C++ examples, Python post-processing and versioned figures demonstrate torque-free motion, conservation drift, numerical convergence, ideal angular-rate damping and orbital-frame gravity-gradient libration.
 - **Interactive 3D attitude replay.** Svelte and Three.js display simulated attitude and inertial/body axes using the C++ CSV output. Binary search, SLERP and linear angular-rate interpolation support real-time playback, pause/reset and time scrubbing without re-integrating dynamics in JavaScript.
 - **Industry-style tooling.** Eigen, CMake, GoogleTest and CTest; Vite and the native Node.js test runner for the viewer.
 
@@ -90,12 +90,13 @@ Milestone 7 is complete: `TorqueModel` is a callable with signature `Eigen::Vect
 
 Three standalone models are implemented in `sac::environment`, with public headers under [include/sac/environment](include/sac/environment/) and tests under [tests/environment](tests/environment/).
 
-| Model | Validation | Unit tests |
+| Model | Validation | Tests |
 |---|---|---:|
 | `CircularOrbit` | Mean motion, period, analytical orbital states, periodicity, constant orbital radius/speed, orthogonality, specific energy/angular momentum and input validation | 11 |
 | `rtnRotationMatrix()` | Known frames, proper rotation, radial/velocity projections, positive rescaling invariance and rejection of degenerate states | 10 |
 | `gravityGradientTorque()` | Spherical and principal-axis zero torque, analytical magnitudes/directions, inverse-cube radius scaling, linear μ scaling, non-diagonal inertia, radial reversal symmetry, orthogonality and error handling | 13 |
-| **Total** | All nine CTest targets passed in the latest reported local run | **34** |
+| Gravity-gradient trajectory integration | Spherical-inertia equivalence to torque-free motion, synchronous orbital equilibrium and timestep refinement against a finer numerical reference | 3 |
+| **Total** | 34 unit tests + 3 integration tests; all ten CTest targets passed in the latest reported local run | **37** |
 
 For the circular-orbit analytical benchmark, radius 4 m and μ = 16 m³/s² give mean motion 0.5 rad/s, period 4π s, speed 2 m/s, specific orbital energy −2 m²/s² and specific angular momentum (0, 0, 8) m²/s. At a quarter orbit the position is (0, 4, 0) m and the velocity is (−2, 0, 0) m/s. These intentionally simple parameters isolate the analytical geometry rather than represent a real Earth orbit.
 
@@ -103,7 +104,7 @@ The gravity-gradient benchmark with inertia diag(2, 3, 4) kg·m², body-frame po
 
 The orbit is prescribed, equatorial, prograde and circular around an ideal central body. The gravity gradient is a leading-order tidal approximation; translational feedback from attitude is not modeled. The RTN matrix transforms vector components, not the time derivatives of rotating-frame coordinates. Extreme finite inputs are not universally guaranteed to yield representable numerical results. See [environment conventions](docs/conventions.md#orbital-environment) for details.
 
-The next step is to evaluate the prescribed orbit and body-frame radial direction inside a `TorqueModel` at the integrator's stage times and attitudes, then validate complete gravity-gradient trajectories. An idealized magnetic field, magnetic torque and disturbance composition are still pending.
+The [gravity-gradient motion example](examples/gravity_gradient_motion.cpp) evaluates the prescribed orbit and body-frame radial direction inside a `TorqueModel` using the integrator's stage times and attitudes. Three [integration tests](tests/environment/test_gravity_gradient_integration.cpp) validate the full orbit-to-torque-to-propagator chain. The numerical experiment below provides a separate planar physical benchmark. An idealized magnetic field, magnetic torque and disturbance composition are still pending.
 
 ---
 
@@ -165,6 +166,38 @@ This energy decrease is a physical consequence of the applied feedback, rather t
 
 The plots show all three rate components approaching zero and energy decreasing. Angular speed falls from approximately 1.136 rad/s to roughly 0.0014 rad/s at 20 s (about 99.88% reduction, estimated from the plot). The near-linear trend on a semilogarithmic plot does not establish an exact exponential solution for asymmetric inertia. The damping example is a qualitative physical demonstration; the analytical rate tests use spherical inertia, and a quantitative work-energy residual for the asymmetric example is deferred.
 
+
+### Gravity-gradient attitude libration
+
+The [gravity-gradient example](examples/gravity_gradient_motion.cpp) uses a prescribed circular Earth-like orbit of radius 7,000 km and gravitational parameter μ = 3.986 × 10¹⁴ m³/s². The rigid body has inertia diag(2, 3, 4) kg·m²; its initial attitude is displaced by +20° about the common orbital normal relative to RTN, and its inertial angular rate initially equals the mean motion (0, 0, n) in body coordinates. The passive quaternion is constructed with angle −20°. RK4 integrates for three orbital periods with 2,000 steps per orbit (6,000 steps, 6,001 samples; dt ≈ 2.914 s). The mean motion is approximately 1.078 × 10⁻³ rad/s and the orbital period is approximately 97.14 min.
+
+The [Python analysis](scripts/analyze_gravity_gradient.py) reconstructs the planar relative attitude δ, the relative rate and the analytical gravity-gradient torque from the CSV. This reconstruction is valid for the planar scenario, not a general three-dimensional quaternion-to-yaw conversion.
+
+![Gravity-gradient libration relative to RTN, relative angular rate and reconstructed torque](docs/figures/gravity_gradient_motion.png)
+
+The gravity gradient produces restoring oscillations about radial alignment, without artificial damping. For principal-axis inertia and this planar motion, the exact reduced equation is
+
+    I_z δ̈ = -(3/2) n² (I_y - I_x) sin(2δ).
+
+In the small-angle limit, the libration angular frequency is n sqrt(3(I_y - I_x)/I_z). The finite initial amplitude increases the period; the nonlinear analytical value below follows from the pendulum-period integral in the [conventions](docs/conventions.md#planar-gravity-gradient-libration). The analytical peak relative rate is n sqrt(3(I_y - I_x)/I_z) sin(20°).
+
+| Diagnostic | Analytical expectation | Observed result |
+|---|---:|---:|
+| Relative-angle amplitude | 20° | approx. 20° |
+| Libration period / orbital period (small-angle approximation) | 1.155 | - |
+| Libration period / orbital period (nonlinear, 20°) | 1.191 | approx. 1.19 |
+| Peak relative rate | 0.319 mrad/s | approx. 0.32 mrad/s |
+| Initial torque about body z | −1.12 μN·m | approx. −1.12 μN·m |
+| Maximum relative libration-energy error | 0 for exact dynamics | 1.037 × 10⁻¹² |
+
+The plotted amplitude, period and peak quantities are estimated visually; the energy error is the reported numerical result of the Python diagnostic. The conserved quantity for the planar problem is
+
+    E_lib = 0.5 I_z (δ̇)² + 1.5 n² (I_y - I_x) sin²(δ).
+
+The energy residual is max(abs(E_lib(t) - E_lib(0)) / E_lib(0)), a dimensionless relative error, not a percentage. This effective orbital-frame energy is distinct from inertial rotational kinetic energy, which need not be conserved in the presence of gravity-gradient torque. The result is specific to this scenario, integration method and timestep; it is not a general accuracy guarantee.
+
+In addition to the standalone experiment, the three integration tests compare spherical-inertia propagation to zero-torque propagation, check synchronous RTN attitude/rate over an orbit, and verify that halving the timestep reduces the combined attitude/rate error against a 2,048-step numerical reference. The plotted torque is reconstructed from the analytical planar formula, not read from independently logged C++ torque telemetry.
+
 ---
 
 ## Repository layout
@@ -181,9 +214,9 @@ src/environment/       Circular orbit, RTN frame and gravity-gradient implementa
 tests/attitude/         Rotation and quaternion unit tests
 tests/dynamics/         Rigid-body dynamics unit tests
 tests/propagation/      Integrator, convergence, simulator and CSV export tests
-tests/environment/     Circular orbit, RTN frame and gravity-gradient unit tests
-examples/              Torque-free motion, convergence and angular velocity damping
-scripts/               Python trajectory, convergence and damping analyses
+tests/environment/     Circular orbit, RTN frame, gravity-gradient unit and integration tests
+examples/              Torque-free motion, convergence, damping and gravity-gradient motion
+scripts/               Python trajectory, convergence, damping and gravity-gradient analyses
 viewer/                Svelte/Three.js attitude replay and JavaScript tests
 docs/figures/          Versioned validation figures
 docs/conventions.md     Mathematical and physical conventions
@@ -224,13 +257,15 @@ python -m pip install numpy pandas matplotlib
 ./build/torque_free_motion
 ./build/convergence_study
 ./build/angular_velocity_damping
+./build/gravity_gradient_motion
 mkdir -p build/results/plots
 MPLBACKEND=Agg python scripts/analyze_torque_free.py
 MPLBACKEND=Agg python scripts/analyze_convergence.py
 MPLBACKEND=Agg python scripts/analyze_damping.py
+python scripts/analyze_gravity_gradient.py
 ```
 
-Generated CSV trajectories (including `angular_velocity_damping.csv`) and the convergence table are stored under `build/results/`. The torque-free and convergence analyses also generate diagnostic PDFs under `build/results/plots/`. The Python scripts regenerate the tracked PNG figures in `docs/figures/`; the convergence script prints the measured slopes. The `build/` and `.venv/` directories are ignored by Git.
+Generated CSV trajectories (including `angular_velocity_damping.csv` and `gravity_gradient_motion.csv`) and the convergence table are stored under `build/results/`. The torque-free and convergence analyses also generate diagnostic PDFs under `build/results/plots/`. The torque-free, convergence and damping scripts regenerate their tracked figures in `docs/figures/`; the convergence script prints the measured slopes. The gravity-gradient script displays the three-panel figure interactively and prints the energy-conservation diagnostic after the plot is closed. Save that figure as `docs/figures/gravity_gradient_motion.png` using Matplotlib's save control to reproduce the versioned plot. For a headless run of the energy diagnostic, use `MPLBACKEND=Agg python scripts/analyze_gravity_gradient.py` (the current script does not automatically save a PNG). The `build/` and `.venv/` directories are ignored by Git.
 
 ---
 

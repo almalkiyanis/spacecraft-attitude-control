@@ -458,7 +458,7 @@ Validation:
 - [x] 5 new Euler tests: constant model equivalence, time dependence, state dependence, empty model and non-finite time.
 - [x] 7 new RK4 tests: the analogous cases plus stage-time overflow and non-finite intermediate torque.
 - [x] 6 new simulator tests: constant model trajectory equivalence, analytical rate trajectories for time- and state-dependent torque, empty model, non-finite torque during propagation and zero-step model output validation.
-- [x] All six CTest executables passing in the latest reported local run; 52 propagation unit tests (34 integrator, 15 simulator and 3 CSV).
+- [x] All six CTest executables passing in the reported Milestone 7 run; 52 propagation unit tests (34 integrator, 15 simulator and 3 CSV).
 - [x] Ideal angular-rate damping experiment with asymmetric inertia, `tau_B = -k omega_B`, k = 1 N m s/rad; RK4, dt = 0.01 s, 20 s total.
 - [x] Python analysis of angular velocity components, rotational kinetic energy and angular speed, with three tracked figures in `docs/figures/`.
 - [x] Code committed and pushed to GitHub; updated mathematical conventions and reproduction instructions.
@@ -493,19 +493,52 @@ Scope and follow-up: the viewer expects valid simulator output (unit quaternions
 
 ---
 
-# Future milestones
-
-Milestones 0-7 and checkpoint 7.5 form the baseline for the next development phase. The following work is planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
-
 ## Milestone 8 - Space environment models
 
-**Status: NEXT**
+**Status: IN PROGRESS**
 
-- Prescribed orbit and orbital reference frames (initially circular/Keplerian as appropriate); full translational propagation can be a later extension.
-- Gravity-gradient torque and frame transformations.
-- Earth's magnetic field model, initially an explicitly idealized dipole; magnetic torque and unit conventions.
-- Disturbance torque composition; later aerodynamic and solar-radiation pressure models if justified by the scenario.
-- Validate limiting cases, directions, magnitudes, reference-frame consistency and trajectory behavior.
+### 8.1 Prescribed circular orbit
+
+- [x] `OrbitalState` stores central-body-relative position `r_I` and velocity `v_I` in inertial coordinates.
+- [x] `CircularOrbit(radius, mu)` evaluates the analytical prograde equatorial circular orbit, starting on the positive inertial x-axis.
+- [x] Mean motion, period and state at any finite signed time; reject nonpositive/non-finite radius or gravitational parameter, and non-finite time.
+- [x] 11 unit tests: analytical mean motion, period, initial and quarter-orbit states, periodicity, constant radius/speed, orthogonality, specific energy/angular momentum conservation, invalid parameters/time and negative time.
+
+### 8.2 Orbital reference frame (RTN)
+
+- [x] `rtnRotationMatrix(state)` constructs the passive inertial-to-orbital matrix `R_OI` from radial, transverse and orbit-normal unit vectors.
+- [x] Normalize position and velocity before computing the orbit normal; reject zero, non-finite, collinear and near-collinear states using a dimensionless sine-of-angle threshold (1e-12).
+- [x] 10 unit tests: identity, quarter-orbit frame, proper rotation, radial and velocity projections, positive scaling invariance, zero/non-finite states, collinearity and near-collinearity.
+
+### 8.3 Gravity-gradient torque
+
+- [x] `gravityGradientTorque(inertia_B, r_B, mu)` evaluates the leading-order central-gravity tidal torque in body coordinates.
+- [x] Use the existing inertia-tensor validator, stable radial norm, unit radial vector and sequential divisions for the inverse-cube factor. Reject invalid inputs and non-finite torque results.
+- [x] 13 unit tests: spherical inertia and principal-axis zero torque; analytical torque, inverse-cube radius and linear μ scaling; non-diagonal inertia, torque orthogonality, radial reversal invariance; invalid inertia, gravitational parameter and position, and numerical overflow.
+- [x] Register the three environment test executables in CMake/CTest. Latest reported local result: all 34 environment unit tests and all nine CTest targets passed.
+
+### 8.4 Gravity-gradient trajectory integration
+
+- [ ] Construct a gravity-gradient `TorqueModel` that obtains `r_I(t)` from the prescribed orbit, computes `r_B = R_BI(q_BI) r_I(t)` from the propagated attitude, and evaluates the body-frame torque.
+- [ ] Exercise the callback at the actual RK4 stage times and stage attitudes.
+- [ ] Add a reproducible gravity-gradient motion example and integration tests; compare limiting cases and known equilibria, orbital-frame attitude behavior and timestep refinement.
+- [ ] Export trajectories and analyze attitude, angular velocity and torque using Python. Extend the viewer when justified by the scenario.
+
+### 8.5 Magnetic environment and disturbance composition
+
+- [ ] Idealized Earth dipole magnetic field with defined parameters, frame and SI units.
+- [ ] Magnetic torque and its transformation/geometry tests.
+- [ ] Compose environmental torque models and validate their combined trajectory behavior.
+
+Scope: prescribed circular translation rather than a coupled translational integrator; RTN construction also supports nondegenerate noncircular states. The RTN API re-expresses vectors, not derivatives of coordinates in the rotating frame. Gravity-gradient torque assumes an ideal central gravity field and spacecraft dimensions much smaller than orbital radius. Extreme finite orbital parameters/times can still produce overflow, underflow or loss of phase accuracy; further representability checks and conditioning tests near degenerate RTN geometries are deferred. The three implemented models are unit-tested but not yet integrated into a complete attitude trajectory. Aerodynamic and solar-radiation pressure torques remain optional later extensions.
+
+See [conventions](conventions.md#orbital-environment) for frames, equations, units and benchmark values.
+
+---
+
+# Future milestones
+
+Milestones 0-7 and checkpoint 7.5 are complete, and Milestone 8 is in progress. The following work is planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
 
 ## Milestone 9 - Sensor models
 
@@ -628,12 +661,12 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Start Milestone 8: space environment models.
+Continue Milestone 8 with the first orbit-dependent attitude simulation (8.4).
 
-1. Define a prescribed orbit and orbital-frame conventions, initially using a simple circular orbit.
-2. Derive the gravity-gradient torque, including inertial-to-body transformations and units.
-3. Implement and validate the gravity-gradient model using limiting cases and known directions; integrate it through `TorqueModel`.
-4. Introduce the idealized magnetic-field model and magnetic torque, then validate frame and unit consistency.
-5. Extend the existing 3D CSV replay when useful for visualizing the new environment scenarios; keep orbital dynamics and torque calculations in C++.
+1. Use `CircularOrbit::stateAt(time)` to obtain the inertial radial position at each torque evaluation.
+2. Use the current attitude quaternion to obtain `R_BI` and calculate `r_B = R_BI r_I`. Evaluate `gravityGradientTorque(inertia_B, r_B, mu)` through the existing `TorqueModel` interface.
+3. Create a reproducible gravity-gradient motion example, then validate limiting cases, the rotating orbital-frame geometry and timestep refinement with integration tests and Python diagnostics.
+4. Implement and validate an idealized magnetic dipole field and magnetic torque, followed by disturbance torque composition.
+5. Extend the existing 3D CSV replay when useful for visualizing the new environment scenarios; keep orbital and attitude calculations in C++.
 
 The `v0.2.0` release remains the target after environment, sensors and attitude estimation.

@@ -239,3 +239,21 @@ target_link_libraries(gravity_gradient_motion PRIVATE
     sac_propagation
     sac_environment    
 )
+
+# --- tests: test_gravity_gradient_integration-------------------------------------------
+
+add_executable(test_gravity_gradient_integration
+    tests/environment/test_gravity_gradient_integration.cpp
+)
+
+target_link_libraries(test_gravity_gradient_integration PRIVATE
+    sac_propagation
+    sac_environment
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(
+    NAME test_gravity_gradient_integration
+    COMMAND test_gravity_gradient_integration
+)

@@ -171,3 +171,61 @@ add_executable(angular_velocity_damping
 target_link_libraries(angular_velocity_damping PRIVATE
     sac_propagation    
 )
+
+# --- library: sac_environment -------------------------------------------------
+
+add_library(sac_environment
+    src/environment/CircularOrbit.cpp
+    src/environment/OrbitalFrame.cpp
+    src/environment/GravityGradient.cpp
+)
+target_include_directories(sac_environment PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_link_libraries(sac_environment PUBLIC
+    Eigen3::Eigen
+    sac_dynamics
+)
+
+# --- tests: test_circular_orbit ---------------------------------------------------
+
+add_executable(test_circular_orbit
+    tests/environment/test_circular_orbit.cpp
+)
+target_link_libraries(test_circular_orbit PRIVATE
+    sac_environment
+    GTest::gtest
+    GTest::gtest_main
+)
+
+
+add_test(NAME test_circular_orbit COMMAND test_circular_orbit)
+
+# --- tests: test_orbital_frame ---------------------------------------------------
+
+add_executable(test_orbital_frame
+    tests/environment/test_orbital_frame.cpp
+)
+target_link_libraries(test_orbital_frame PRIVATE
+    sac_environment
+    GTest::gtest
+    GTest::gtest_main
+)
+
+
+add_test(NAME test_orbital_frame COMMAND test_orbital_frame)
+
+# --- tests: test_gravity_gradient ---------------------------------------------------
+
+add_executable(test_gravity_gradient
+    tests/environment/test_gravity_gradient.cpp
+)
+target_link_libraries(test_gravity_gradient PRIVATE
+    sac_environment
+    GTest::gtest
+    GTest::gtest_main
+)
+
+
+add_test(NAME test_gravity_gradient COMMAND test_gravity_gradient)
+

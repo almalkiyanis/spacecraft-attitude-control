@@ -3,3 +3,8 @@ build/
 .venv/
 __pycache__/
 *.pyc
+
+
+viewer/node_modules/
+viewer/dist/
+viewer/public/data

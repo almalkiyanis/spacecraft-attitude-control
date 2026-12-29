@@ -229,3 +229,13 @@ target_link_libraries(test_gravity_gradient PRIVATE
 
 add_test(NAME test_gravity_gradient COMMAND test_gravity_gradient)
 
+# --- examples: gravity_gradient_motion ------------------------------------------
+
+add_executable(gravity_gradient_motion
+    examples/gravity_gradient_motion.cpp
+)
+
+target_link_libraries(gravity_gradient_motion PRIVATE
+    sac_propagation
+    sac_environment    
+)

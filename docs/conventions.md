@@ -590,12 +590,70 @@ For I_B = diag(2, 3, 4) kg m^2, r_B = (3, 4, 0) m and mu = 125 m^3/s^2, r = 5 m,
 
 `gravityGradientTorque(inertia_B, r_B, mu)` uses the existing inertia validator, a stable norm and the factor 3 (((mu/r)/r)/r). It rejects invalid inertia, nonpositive or nonfinite mu, and a position with nonfinite components or nonpositive/nonfinite norm. A nonfinite computed torque produces `std::overflow_error`. Underflow and accuracy for extreme finite parameter combinations are not guaranteed.
 
-### Planned coupling to attitude propagation
+### Coupling to attitude propagation
 
-The environment functions above are independently unit-tested. The next step is to connect them through the existing `TorqueModel` callable, evaluating
+The environment functions above are independently unit-tested. The `gravity_gradient_motion` example connects the prescribed orbit and gravity-gradient model through the existing `TorqueModel` callable, evaluating
 
     orbital_state = orbit.stateAt(t_stage)
     r_B = R_BI(q_BI_stage) orbital_state.r_I
     tau_B = gravityGradientTorque(I_B, r_B, mu)
 
-using the integrator's evaluation time and attitude, including the normalized RK4 intermediate attitudes. The torque then enters the rigid-body Euler equations in B. This will model a changing orbital radial direction and the changing spacecraft attitude without feeding attitude back into translational motion. Complete gravity-gradient trajectories, magnetic field/torque and disturbance composition are not yet implemented.
+using the integrator's evaluation time and attitude, including the normalized RK4 intermediate attitudes. The torque then enters the rigid-body Euler equations in B. The varying orbital radial direction and changing spacecraft attitude affect the applied torque without feeding attitude back into translational motion.
+
+The three integration tests verify zero-torque equivalence for spherical inertia, synchronous principal-axis alignment with RTN, and convergence under timestep refinement using a finer numerical reference. Magnetic field/torque and disturbance composition are still pending.
+
+### Planar gravity-gradient libration
+
+For the prescribed circular orbit, suppose the spacecraft's body z-axis is aligned with the orbital normal and remains so, the inertia tensor is diagonal in B, and the body rotates only about that axis. Let theta_B denote the physical (active) rotation of the body axes relative to I, and theta_O = n t the corresponding orbital-frame rotation about +z_I. Define the relative attitude and rate by
+
+    delta = theta_B - theta_O
+    delta_dot = omega_B,z - n.
+
+Positive delta means the body x-axis leads the outward radial direction in the direction of orbital motion. With the passive matrix R_BI and this planar geometry,
+
+    r_hat_B = [cos(delta), -sin(delta), 0]^T
+    tau_gg,B,z = -(3/2) n^2 (I_y - I_x) sin(2 delta).
+
+The gyroscopic cross term vanishes because the body rate is along a principal axis. Since n is constant, the exact reduced equation is
+
+    I_z delta_ddot = -(3/2) n^2 (I_y - I_x) sin(2 delta).
+
+If I_y > I_x, delta = 0 is a stable equilibrium against planar perturbations. With initial relative rate zero and an initial displacement smaller than pi/2 in magnitude, the ideal conservative system librates about that equilibrium. This planar stability statement is not a general three-axis stability result. Synchronous inertial rotation at rate n with delta = 0 makes both the torque and relative rate zero.
+
+Linearizing sin(2 delta) ≈ 2 delta near zero gives
+
+    delta_ddot + omega_lib^2 delta = 0
+    omega_lib = n sqrt(3 (I_y - I_x) / I_z)
+    T_lib,linear = 2 pi / omega_lib.
+
+The factor of two in the sine makes the nonlinear equation exactly a pendulum equation in phi = 2 delta. For release from rest at delta_0, with |delta_0| < pi/2, the nonlinear period is
+
+    k = sin(|delta_0|)
+    K(k) = integral from 0 to pi/2 of [1 - k^2 sin^2(u)]^(-1/2) du
+    T_lib = 4 K(k) / omega_lib.
+
+Here K is the complete elliptic integral of the first kind with modulus k (some libraries instead use the parameter m = k^2). The conserved effective libration energy follows by multiplying the reduced equation by delta_dot:
+
+    E_lib = (1/2) I_z delta_dot^2 + (3/2) n^2 (I_y - I_x) sin^2(delta).
+
+At release from rest, the initial energy is entirely effective potential energy; at delta = 0 the effective potential vanishes and the peak relative rate is omega_lib sin(|delta_0|). E_lib is expressed in joules. It is the conserved quantity for this reduced rotating-frame problem, not the spacecraft's inertial rotational kinetic energy, which is generally nonconserved under an applied torque.
+
+The example uses I_B = diag(2, 3, 4) kg m^2, r = 7e6 m, mu = 3.986e14 m^3/s^2, delta_0 = 20 degrees (converted to radians internally), and delta_dot(0) = 0. The initial quaternion is constructed with a negative axis angle because q_BI is passive. The initial inertial body rate is [0, 0, n]^T. The analytical values are
+
+    n ≈ 1.078007e-3 rad/s
+    T_orbit ≈ 5828.52 s
+    T_lib,linear / T_orbit ≈ 1.1547
+    T_lib / T_orbit ≈ 1.1909
+    peak |delta_dot| ≈ 3.1930e-4 rad/s
+    tau_gg,B,z(0) ≈ -1.1205e-6 N m
+    E_lib(0) ≈ 2.0391e-7 J.
+
+Three orbital periods are simulated with 2,000 RK4 steps per orbit, dt ≈ 2.91426 s, and 6,001 CSV samples including the initial state. The tracked figure shows librations with approximately the predicted amplitude, period and rate. The Python diagnostic reports
+
+    max_t |E_lib(t) - E_lib(0)| / E_lib(0) = 1.037e-12
+
+in the reported local run. This is a dimensionless conservation residual for this scenario, not a universal numerical error guarantee.
+
+For the planar geometry only, the analysis obtains theta_B by unwrapping -2 atan2(q3, q0), then subtracts n t to compute delta. In general three-dimensional motion, that formula is not a relative attitude angle; use R_BO = R_BI R_OI^T (or the corresponding quaternion composition), together with the appropriate relative angular-rate transformation. The gravity-gradient torque plotted by the script is reconstructed from the reduced analytic expression, not exported as a separate C++ telemetry channel.
+
+See the [README](../README.md#gravity-gradient-attitude-libration) for the validation figure and reproduction instructions.

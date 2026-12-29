@@ -1,10 +1,10 @@
 # Spacecraft Attitude Control
 
-A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulator, built from first principles, with Python for validation and analysis.
+A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulator, built from first principles, with Python for validation and analysis and a Svelte/Three.js viewer for interactive trajectory replay.
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** Milestones 0-7 complete. The fixed-step attitude propagation core is validated using analytical benchmarks, torque-free conservation diagnostics, timestep refinement and time- and state-dependent torque models. All six CTest executables passed in the latest reported local run. The [v0.1.0 release](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0) covers the original propagation core; the generalized torque interface is on `main`. Next: space environment models. See the [roadmap](docs/ROADMAP.md).
+> **Status:** Milestones 0-7 and visualization checkpoint 7.5 complete. The fixed-step attitude propagation core is validated using analytical benchmarks, torque-free conservation diagnostics, timestep refinement and time- and state-dependent torque models. All six CTest executables passed in the latest reported local run. The [v0.1.0 release](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0) covers the original propagation core; the generalized torque interface is on `main`. The offline 3D viewer has eight passing JavaScript tests and a successful production build in the latest reported local run. Next: space environment models. See the [roadmap](docs/ROADMAP.md).
 
 ---
 
@@ -19,7 +19,8 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 - **Trajectory simulation.** A selectable Euler/RK4 simulation loop returns the initial state and every propagated state, with timestamps in seconds. Tests verify sampling, zero-step behavior and a complete forced-motion trajectory against its analytical solution.
 - **Precision-preserving CSV export.** A stable eight-column schema records time, scalar-first attitude and body-frame angular velocity. Floating-point output uses `max_digits10` and a locale-independent decimal point; tests check exact numerical round trips for representative values.
 - **Reproducible numerical experiments.** Three C++ examples, Python post-processing and versioned figures demonstrate torque-free motion, conservation drift, numerical convergence and ideal angular-rate damping.
-- **Industry-style tooling.** Eigen, CMake, GoogleTest and CTest.
+- **Interactive 3D attitude replay.** Svelte and Three.js display simulated attitude and inertial/body axes using the C++ CSV output. Binary search, SLERP and linear angular-rate interpolation support real-time playback, pause/reset and time scrubbing without re-integrating dynamics in JavaScript.
+- **Industry-style tooling.** Eigen, CMake, GoogleTest and CTest; Vite and the native Node.js test runner for the viewer.
 
 ---
 
@@ -52,6 +53,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 5 | Rigid-body dynamics: Euler equations, torque-free motion and coupled state | ✅ Complete |
 | 6 | Numerical propagation: Euler, RK4, simulation, CSV and physical validation | ✅ Complete |
 | 7 | Generalized propagation: time- and state-dependent torques | ✅ Complete |
+| 7.5 | Early 3D attitude trajectory replay (offline) | ✅ Complete |
 | 8 | Environment: prescribed orbit, gravity gradient and magnetic field | ⏳ Next |
 | 9 | Sensors: gyro, magnetometer and Sun sensor | ⏳ Planned |
 | 10 | Attitude determination: TRIAD, Wahba and QUEST | ⏳ Planned |
@@ -64,7 +66,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 17 | Robustness and Monte Carlo validation | ⏳ Planned |
 | 18 | Interactive 3D simulation and final validation | ⏳ Planned |
 
-A lightweight 3D attitude replay is planned as an early visualization checkpoint after Milestone 6, using the existing CSV output. It can grow into the interactive simulator in Milestone 18. Release targets: `v0.1.0` (propagation), `v0.2.0` (determination and estimation), `v0.3.0` (guidance and control) and `v1.0.0` (integrated ADCS).
+The lightweight [3D attitude replay](viewer/README.md) is implemented as checkpoint 7.5, using the existing CSV output. It can grow into the interactive simulator in Milestone 18. Release targets: `v0.1.0` (propagation), `v0.2.0` (determination and estimation), `v0.3.0` (guidance and control) and `v1.0.0` (integrated ADCS).
 
 Milestone 3 is complete: bidirectional quaternion/rotation-matrix and quaternion/axis-angle conversions, double-cover-aware attitude comparison (`Quaternion::representsSameRotation()`), and ZYX Euler-angle conversions. Unit tests cover round trips, quaternion/matrix composition, small-angle and near-180° cases, both Euler gimbal-lock configurations, non-canonical Euler inputs and invalid inputs. See the [conventions](docs/conventions.md) for the active/passive interpretation and canonical angle ranges.
 
@@ -203,6 +205,26 @@ MPLBACKEND=Agg python scripts/analyze_damping.py
 ```
 
 Generated CSV trajectories (including `angular_velocity_damping.csv`) and the convergence table are stored under `build/results/`. The torque-free and convergence analyses also generate diagnostic PDFs under `build/results/plots/`. The Python scripts regenerate the tracked PNG figures in `docs/figures/`; the convergence script prints the measured slopes. The `build/` and `.venv/` directories are ignored by Git.
+
+---
+
+## Interactive 3D attitude viewer
+
+The early visualization checkpoint replays the ideal angular-velocity damping experiment (2,001 states over 20 s) using the C++ simulator as the source of truth. The viewer shows the spacecraft and both reference frames; the camera can be orbited, and playback can be paused, restarted or scrubbed in time.
+
+After building the C++ project as above, run from the repository root (Ubuntu / WSL2, with a compatible Node.js/npm installation; tested locally with Node.js 22.22.1):
+
+```bash
+./build/angular_velocity_damping
+mkdir -p viewer/public/data
+cp build/results/angular_velocity_damping.csv viewer/public/data/
+cd viewer
+npm ci
+npm test
+npm run dev
+```
+
+Open the local URL printed by Vite. To generate the production bundle, run `npm run build` from `viewer/`. The CSV, dependency directory and production bundle are generated locally and ignored by Git. The viewer expects the simulator's eight-column schema, unit quaternions and strictly increasing sample times beginning at zero; arbitrary CSV validation and scenario selection are later work. See the [viewer documentation](viewer/README.md) for conventions, limitations and reproducibility details.
 
 ---
 

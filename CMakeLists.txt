@@ -179,6 +179,7 @@ add_library(sac_environment
     src/environment/OrbitalFrame.cpp
     src/environment/GravityGradient.cpp
     src/environment/MagneticField.cpp
+    src/environment/MagneticTorque.cpp
 )
 target_include_directories(sac_environment PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -271,3 +272,16 @@ target_link_libraries(test_magnetic_field PRIVATE
 )
 
 add_test(NAME test_magnetic_field COMMAND test_magnetic_field)
+
+# --- tests: test_magnetic_torque ---------------------------------------------------
+
+add_executable(test_magnetic_torque
+    tests/environment/test_magnetic_torque.cpp
+)
+target_link_libraries(test_magnetic_torque PRIVATE
+    sac_environment
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(NAME test_magnetic_torque COMMAND test_magnetic_torque)

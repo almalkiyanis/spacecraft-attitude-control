@@ -320,6 +320,7 @@ add_test(
 
 add_library(sac_sensors
     src/sensors/Gyroscope.cpp
+    src/sensors/Magnetometer.cpp
 
 )
 target_include_directories(sac_sensors PUBLIC
@@ -327,7 +328,7 @@ target_include_directories(sac_sensors PUBLIC
 )
 target_link_libraries(sac_sensors PUBLIC
     Eigen3::Eigen
-    sac_dynamics
+    sac_attitude
 )
 
 # --- tests: test_gyroscope ---------------------------------------------------
@@ -343,4 +344,19 @@ target_link_libraries(test_gyroscope PRIVATE
 
 add_test(
     NAME test_gyroscope COMMAND test_gyroscope
+)
+
+# --- tests: test_magnetometer ---------------------------------------------------
+
+add_executable(test_magnetometer
+    tests/sensors/test_magnetometer.cpp
+)
+target_link_libraries(test_magnetometer PRIVATE
+    sac_sensors
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(
+    NAME test_magnetometer COMMAND test_magnetometer
 )

@@ -495,7 +495,7 @@ Scope and follow-up: the viewer expects valid simulator output (unit quaternions
 
 ## Milestone 8 - Space environment models
 
-**Status: IN PROGRESS**
+**Status: COMPLETE**
 
 ### 8.1 Prescribed circular orbit
 
@@ -524,26 +524,60 @@ Scope and follow-up: the viewer expects valid simulator output (unit quaternions
 - [x] Construct a gravity-gradient `TorqueModel` in `examples/gravity_gradient_motion.cpp` that obtains `r_I(t)` from the prescribed orbit, computes `r_B = R_BI(q_BI) r_I(t)` from the propagated attitude, and evaluates the body-frame torque.
 - [x] Use the existing RK4 stage evaluation interface with the corresponding stage time and normalized attitude.
 - [x] Add three integration tests in `tests/environment/test_gravity_gradient_integration.cpp`: spherical-inertia motion matches zero-torque propagation, synchronous principal-axis alignment remains in RTN equilibrium, and timestep refinement improves the combined attitude/rate error against a fine numerical reference.
-- [x] Register the integration-test executable in CMake/CTest. Latest reported local result: 37 environment tests (34 unit + 3 integration) and all ten CTest targets passed.
+- [x] Register the integration-test executable in CMake/CTest. Reported local result at completion of 8.4: 37 environment tests (34 unit + 3 integration) and all ten CTest targets passed.
 - [x] Produce a gravity-gradient attitude experiment and export `build/results/gravity_gradient_motion.csv`: circular radius 7,000 km, μ = 3.986 × 10¹⁴ m³/s², inertia diag(2, 3, 4) kg·m², initial +20° relative yaw, synchronous initial inertial rate, RK4 over three orbits with 2,000 steps per orbit.
 - [x] Analyze relative attitude/rate and reconstructed planar gravity-gradient torque using `scripts/analyze_gravity_gradient.py`; track [the validation figure](figures/gravity_gradient_motion.png). Observed librations of approximately ±20° with period about 1.19 orbital periods, consistent with the 1.191 nonlinear analytical prediction. Reported maximum relative effective libration-energy error: 1.037 × 10⁻¹² over 6,000 steps.
-- Optional visualization follow-up: extend the viewer with orbital position, RTN axes and scenario selection. The existing offline attitude replay remains unchanged; this is not required to complete the gravity-gradient core.
+- Orbital position, RTN axes and scenario selection are deferred to Visualization Checkpoint II below.
 
 ### 8.5 Magnetic environment and disturbance composition
 
-- [ ] Idealized Earth dipole magnetic field with defined parameters, frame and SI units.
-- [ ] Magnetic torque and its transformation/geometry tests.
-- [ ] Compose environmental torque models and validate their combined trajectory behavior.
+**Status: COMPLETE**
 
-Scope: prescribed circular translation rather than a coupled translational integrator; RTN construction also supports nondegenerate noncircular states. The RTN API re-expresses vectors, not derivatives of coordinates in the rotating frame. Gravity-gradient torque assumes an ideal central gravity field and spacecraft dimensions much smaller than orbital radius. Extreme finite orbital parameters/times can still produce overflow, underflow or loss of phase accuracy; further representability checks and conditioning tests near degenerate RTN geometries are deferred. The three implemented models are unit-tested, and the prescribed orbit and gravity-gradient model also drive the validated attitude trajectory example. Its Python torque plot is reconstructed analytically for planar motion, rather than logging full three-dimensional torque; general orbital-frame attitude diagnostics and automated figure export are future improvements. Aerodynamic and solar-radiation pressure torques remain optional later extensions.
+#### 8.5.1 Idealized magnetic field
 
-See [conventions](conventions.md#orbital-environment) for frames, equations, units and benchmark values.
+- [x] Implement `dipoleMagneticField(r_I, dipole_I)` for a centered dipole fixed in I, using SI units and μ₀/(4π) ≈ 1e-7 T m/A.
+- [x] Validate finite vectors, a finite positive stable radius norm, exact zero dipole and non-finite results.
+- [x] 10 unit tests: axial, equatorial and oblique analytical cases; inverse-cube scaling, linearity in the source dipole, reversal symmetry, zero dipole, zero position, non-finite inputs and overflow.
+
+#### 8.5.2 Magnetic torque
+
+- [x] Implement `magneticTorque(dipole_B, B_B)` using the body-frame cross product, with independent source and spacecraft dipole definitions.
+- [x] 7 unit tests: known analytical torque, parallel and antiparallel vectors, zero dipole/field, orthogonality, bilinear scaling, non-finite inputs and overflowing torque.
+
+#### 8.5.3 Combined environmental propagation
+
+- [x] Combine gravitational and magnetic torques in a `TorqueModel` at every evaluation time and attitude, without modifying the RK4 integrator.
+- [x] Add `examples/environmental_perturbations.cpp`: 7,000 km circular orbit, 15° tilted static dipole (8e22 A m²), fixed body residual moment (0.05, 0, 0) A m², diagonal inertia (2, 3, 4) kg m², initial 20° relative yaw and synchronous rate. Propagate three orbits using 6,000 RK4 steps.
+- [x] Add `scripts/analyze_environmental_perturbations.py`: general 3D attitude misalignment via R_BO, relative angular rate in B, reconstructed disturbance torque magnitudes and cumulative trapezoidal work-energy balance.
+- [x] Track [the combined environment figure](figures/environmental_perturbations.png). The reported C++ and Python initial torques agree to the displayed precision; the plotted angle ranges approximately 4° to 35°. The maximum relative work-energy residual is 8.347 × 10⁻⁷ in the reported run.
+- [x] Three integration tests: zero residual dipole recovers gravity-gradient-only motion, spherical inertia recovers magnetic-only motion, and timestep refinement with both perturbations active improves error against a 2,048-step reference.
+- [x] Register test targets. Latest reported local run: 57 environment tests (51 unit + 6 integration) and all thirteen CTest targets passed.
+
+Scope: the orbit is prescribed, circular and equatorial, not a coupled translational integrator. RTN construction also accepts nondegenerate noncircular states. Gravity gradient assumes an ideal central body and small spacecraft relative to radius. The magnetic field is a static centered dipole, not an Earth-fixed time-dependent geomagnetic model; the spacecraft dipole is a fixed residual moment, not an actuator. Extreme finite inputs may still lead to overflow, underflow or loss of accuracy. The numerical environment examples use reconstructed torque diagnostics, not independently exported torque channels. The combined analysis saves a PDF; automated regeneration of its tracked PNG remains a small follow-up. Aerodynamic and solar-radiation pressure torques remain optional later extensions.
+
+See [conventions](conventions.md#orbital-environment) and [README validation](../README.md#coupled-environmental-perturbations) for equations and benchmark results.
+
+---
+
+## Visualization Checkpoint II - Orbital and environmental replay
+
+**Status: NEXT** (between Milestones 8 and 9; not a renumbering of Milestone 8)
+
+The C++ environment is now validated. Extend the existing Svelte/Three.js viewer incrementally, with the following initial scope:
+
+- [ ] Add scenario selection for the existing offline trajectories and playback-speed controls suitable for multi-orbit datasets.
+- [ ] Show Earth, prescribed orbital motion and the inertial, RTN and spacecraft body axes. Keep explicit units and document the visual scale of body, orbit and Earth.
+- [ ] Expose synchronized telemetry for relative attitude/rate and environmental vectors or torques as data becomes available, with clear physical units and frame labels. Derive or export scenario data from the same C++/Python physical models rather than integrating truth in JavaScript.
+- [ ] Define and validate a compatible trajectory/metadata or extended telemetry format, retaining support for the existing eight-column C++ CSV.
+- [ ] Verify scene/frame orientation with analytical cases, add focused regression tests and document reproduction.
+
+This is a visualization checkpoint, not a prerequisite for all future viewer improvements. Prioritize a working orbital replay before additional UI features; then proceed to sensor models in Milestone 9.
 
 ---
 
 # Future milestones
 
-Milestones 0-7 and checkpoint 7.5 are complete, and Milestone 8 is in progress. The following work is planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
+Milestones 0-8 and checkpoint 7.5 are complete. Visualization Checkpoint II is next; the subsequent milestones below remain planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
 
 ## Milestone 9 - Sensor models
 
@@ -666,12 +700,11 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Continue Milestone 8 with the magnetic environment and disturbance composition (8.5).
+Visualization Checkpoint II: extend the Svelte/Three.js viewer to the completed orbital environment, before starting Milestone 9.
 
-1. Define an explicitly idealized static Earth magnetic dipole model, including its moment/direction, inertial-frame field equation and SI units.
-2. Implement the field evaluation at the spacecraft's prescribed inertial orbital position. Validate field direction, limiting axial/equatorial cases, inverse-cube radius scaling and invalid inputs.
-3. Transform the field into body coordinates using the propagated attitude. Implement magnetic torque from a body-frame dipole moment and a body-frame magnetic field, with direction, orthogonality, magnitude, units and degenerate-case tests.
-4. Integrate and compose environmental torques through the existing `TorqueModel` interface; validate the combined attitude trajectory.
-5. Extend the existing 3D replay when useful for visualizing new scenarios, keeping physics calculations in C++.
+1. Review the existing viewer and define how scenario selection and playback-speed controls will work with long orbital trajectories.
+2. Add the orbital position and RTN frame to the visualization, with data from the existing prescribed orbit model and a compatible scenario/telemetry representation.
+3. Add environmental measurements or torque overlays as data becomes available, validate the frame conventions and playback, and keep all physical propagation in C++.
+4. Proceed to Milestone 9: gyro, magnetometer and Sun sensor models.
 
 The `v0.2.0` release remains the target after environment, sensors and attitude estimation.

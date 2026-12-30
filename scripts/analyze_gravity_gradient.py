@@ -45,8 +45,6 @@ axes[2].set_xlabel("Orbital periods")
 for ax in axes:
     ax.grid(True, alpha=0.3)
 
-plt.tight_layout()
-plt.show()
 
 Iz = 4.0
 
@@ -58,3 +56,6 @@ energy = (
 relative_error = np.abs(energy - energy[0]) / energy[0]
 
 print(f"Maximum relative energy error: {relative_error.max():.3e}")
+
+plt.tight_layout()
+plt.show()

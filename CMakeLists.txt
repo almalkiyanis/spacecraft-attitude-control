@@ -285,3 +285,32 @@ target_link_libraries(test_magnetic_torque PRIVATE
 )
 
 add_test(NAME test_magnetic_torque COMMAND test_magnetic_torque)
+
+# --- examples: environmental_perturbations ------------------------------------------
+
+add_executable(environmental_perturbations
+    examples/environmental_perturbations.cpp
+)
+
+target_link_libraries(environmental_perturbations PRIVATE
+    sac_propagation
+    sac_environment    
+)
+
+# --- tests: environmental_integration ------------------------------------------
+
+add_executable(test_environmental_integration
+    tests/environment/test_environmental_integration.cpp
+)
+
+target_link_libraries(test_environmental_integration PRIVATE
+    sac_propagation
+    sac_environment
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(
+    NAME test_environmental_integration
+    COMMAND test_environmental_integration
+)

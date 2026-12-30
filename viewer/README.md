@@ -65,3 +65,14 @@ npm run build
 The eight unit tests cover quaternion identity and a known +90-degree rotation, CSV parsing, interpolation, nonuniform sample times, endpoints and invalid interpolation requests. All eight tests passed and Vite built successfully in the most recent reported local run. A bundle-size warning was reported; optimization is deferred.
 
 The first replay was visually checked locally with the damping scenario. The viewer currently expects valid C++ output: finite values, unit quaternions, strictly increasing timestamps starting at zero, and at least two samples. Full CSV validation, a dedicated quaternion sign-equivalence interpolation test, automated UI testing, telemetry, orbital visualization, playback speed and scenario selection are planned improvements.
+
+## Next: Visualization Checkpoint II (planned)
+
+Milestone 8 now provides validated prescribed orbital motion and combined gravitational/magnetic disturbance trajectories. The viewer still implements only its original offline attitude replay; orbital features below are planned, not yet implemented.
+
+- Scenario selection and playback speed, including the longer gravity-gradient and combined environment examples.
+- Earth/orbit visualization and the inertial, RTN and body frames, with explicit frame conventions and visual scales.
+- Time-synchronized environmental diagnostics and torque/field overlays when the necessary data is exported or supplied through a compatible scenario representation.
+- Retain support for the current eight-column CSV and avoid integrating spacecraft truth in JavaScript. Regression tests should exercise known orientations and new scenario/playback behavior.
+
+See the [roadmap](../docs/ROADMAP.md#visualization-checkpoint-ii---orbital-and-environmental-replay).

@@ -180,6 +180,7 @@ add_library(sac_environment
     src/environment/GravityGradient.cpp
     src/environment/MagneticField.cpp
     src/environment/MagneticTorque.cpp
+
 )
 target_include_directories(sac_environment PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -313,4 +314,33 @@ target_link_libraries(test_environmental_integration PRIVATE
 add_test(
     NAME test_environmental_integration
     COMMAND test_environmental_integration
+)
+
+# --- library: sac_sensors -------------------------------------------------
+
+add_library(sac_sensors
+    src/sensors/Gyroscope.cpp
+
+)
+target_include_directories(sac_sensors PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_link_libraries(sac_sensors PUBLIC
+    Eigen3::Eigen
+    sac_dynamics
+)
+
+# --- tests: test_gyroscope ---------------------------------------------------
+
+add_executable(test_gyroscope
+    tests/sensors/test_gyroscope.cpp
+)
+target_link_libraries(test_gyroscope PRIVATE
+    sac_sensors
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(
+    NAME test_gyroscope COMMAND test_gyroscope
 )

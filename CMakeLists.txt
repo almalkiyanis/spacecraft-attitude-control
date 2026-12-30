@@ -178,6 +178,7 @@ add_library(sac_environment
     src/environment/CircularOrbit.cpp
     src/environment/OrbitalFrame.cpp
     src/environment/GravityGradient.cpp
+    src/environment/MagneticField.cpp
 )
 target_include_directories(sac_environment PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -257,3 +258,16 @@ add_test(
     NAME test_gravity_gradient_integration
     COMMAND test_gravity_gradient_integration
 )
+
+# --- tests: test_magnetic_field ---------------------------------------------------
+
+add_executable(test_magnetic_field
+    tests/environment/test_magnetic_field.cpp
+)
+target_link_libraries(test_magnetic_field PRIVATE
+    sac_environment
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(NAME test_magnetic_field COMMAND test_magnetic_field)

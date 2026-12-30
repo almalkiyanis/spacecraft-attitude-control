@@ -484,12 +484,12 @@ Implemented:
 Validation:
 
 - [x] Eight JavaScript unit tests: identity and known +90-degree rotation, CSV column order, SLERP/LERP, nonuniform timestamp search, endpoints, invalid times and insufficient samples.
-- [x] Eight tests passing and successful Vite production build in the latest reported local run.
+- [x] Eight tests passing and successful Vite production build at completion of this checkpoint.
 - [x] Local visual replay of the damping trajectory, including the reference frames and playback controls.
 
 Reproduce by generating the C++ damping CSV, copying it into `viewer/public/data/`, and running `npm ci`, `npm test` and `npm run dev` in `viewer/`. Detailed instructions: [viewer README](../viewer/README.md).
 
-Scope and follow-up: the viewer expects valid simulator output (unit quaternions, finite values, zero initial time, strictly increasing timestamps). Parser validation for malformed CSV, a dedicated quaternion sign-equivalence interpolation test, automated UI regression tests, playback speed, telemetry readouts and scenario selection remain future improvements. The local viewer does not yet display orbital motion, estimated attitude or actuators.
+Scope at checkpoint 7.5: the viewer expected valid simulator output (unit quaternions, finite values, zero initial time, strictly increasing timestamps) and initially replayed attitude in place. Visualization Checkpoint II below adds playback speed, scenario selection, orbital motion and telemetry. Full CSV validation, a dedicated quaternion sign-equivalence interpolation test, automated UI regression tests, estimated attitude and actuator visualization remain later work.
 
 ---
 
@@ -527,7 +527,7 @@ Scope and follow-up: the viewer expects valid simulator output (unit quaternions
 - [x] Register the integration-test executable in CMake/CTest. Reported local result at completion of 8.4: 37 environment tests (34 unit + 3 integration) and all ten CTest targets passed.
 - [x] Produce a gravity-gradient attitude experiment and export `build/results/gravity_gradient_motion.csv`: circular radius 7,000 km, μ = 3.986 × 10¹⁴ m³/s², inertia diag(2, 3, 4) kg·m², initial +20° relative yaw, synchronous initial inertial rate, RK4 over three orbits with 2,000 steps per orbit.
 - [x] Analyze relative attitude/rate and reconstructed planar gravity-gradient torque using `scripts/analyze_gravity_gradient.py`; track [the validation figure](figures/gravity_gradient_motion.png). Observed librations of approximately ±20° with period about 1.19 orbital periods, consistent with the 1.191 nonlinear analytical prediction. Reported maximum relative effective libration-energy error: 1.037 × 10⁻¹² over 6,000 steps.
-- Orbital position, RTN axes and scenario selection are deferred to Visualization Checkpoint II below.
+- Orbital position, RTN axes and scenario selection were implemented in Visualization Checkpoint II below.
 
 ### 8.5 Magnetic environment and disturbance composition
 
@@ -561,27 +561,34 @@ See [conventions](conventions.md#orbital-environment) and [README validation](..
 
 ## Visualization Checkpoint II - Orbital and environmental replay
 
-**Status: NEXT** (between Milestones 8 and 9; not a renumbering of Milestone 8)
+**Status: COMPLETE** (between Milestones 8 and 9; not a renumbering of Milestone 8)
 
-The C++ environment is now validated. Extend the existing Svelte/Three.js viewer incrementally, with the following initial scope:
+Implemented:
 
-- [ ] Add scenario selection for the existing offline trajectories and playback-speed controls suitable for multi-orbit datasets.
-- [ ] Show Earth, prescribed orbital motion and the inertial, RTN and spacecraft body axes. Keep explicit units and document the visual scale of body, orbit and Earth.
-- [ ] Expose synchronized telemetry for relative attitude/rate and environmental vectors or torques as data becomes available, with clear physical units and frame labels. Derive or export scenario data from the same C++/Python physical models rather than integrating truth in JavaScript.
-- [ ] Define and validate a compatible trajectory/metadata or extended telemetry format, retaining support for the existing eight-column C++ CSV.
-- [ ] Verify scene/frame orientation with analytical cases, add focused regression tests and document reproduction.
+- [x] Four selectable C++ CSV scenarios (damping, torque-free RK4, gravity gradient and combined environmental perturbations) and playback at ×1, ×5, ×10, ×30, ×60, ×100, ×300, ×600 or ×1000; all scenarios default to ×1.
+- [x] Prescribed circular Earth orbit and synchronized RTN frame, with separate body and RTN visibility controls and consistent axis colors. Earth/trajectory scale is 1 scene unit = 1,000 km; the spacecraft is intentionally enlarged for readability.
+- [x] Orbital overview and satellite-follow camera that preserves the user's relative view and zoom as the orbital frame rotates. The non-orbital examples retain the attitude-only view.
+- [x] Improved illustrative PATATA-1 model, Earth daymap (8K), cloud layer, atmospheric rim shading and reflective material lighting. Texture attribution and visual limitations are documented in the [viewer README](../viewer/README.md#texture-credits).
+- [x] Synchronized attitude telemetry: scalar-first passive quaternion, body angular-rate components and magnitude, orbital radius/altitude/period/elapsed revolutions, unsigned principal RTN misalignment and body-frame relative angular rate.
+- [x] Retain the existing eight-column CSV and analytically reconstruct only the prescribed circular orbit for display. Numerical attitude truth remains in C++.
+- [x] Consolidated mission-control interface with playback/scrubbing controls, compact frame legend and telemetry panel. [Representative capture](figures/orbital_viewer.png).
+- [x] Eight new Node.js tests covering non-orbital telemetry, gravity-gradient initial conditions, quarter-orbit synchronous alignment, body-frame rate transformation, principal angle, quaternion sign invariance, sample immutability and interpolated telemetry.
+- [x] Reported local validation: 16/16 JavaScript tests passed; the final Vite production build succeeded (585 ms reported locally). Visual checks covered the environmental scenes, following and scrubbing.
 
-This is a visualization checkpoint, not a prerequisite for all future viewer improvements. Prioritize a working orbital replay before additional UI features; then proceed to sensor models in Milestone 9.
+Scope and deferred improvements: orbital radius and mean motion are constants shared by the two current orbital examples, not general exported metadata. Environmental field/torque vectors and time-series overlays, richer metadata or extended telemetry format, robust malformed-CSV validation, automated UI regression and camera collision handling remain follow-up work. The viewer uses prescribed orbit geometry and truth-derived diagnostics, not sensor outputs or estimated attitude. These deferred items do not block Milestone 9.
+
+Reproduction instructions and frame/scale conventions: [viewer README](../viewer/README.md) and [mathematical conventions](conventions.md#viewer-rendering-and-telemetry-conventions).
+
 
 ---
 
 # Future milestones
 
-Milestones 0-8 and checkpoint 7.5 are complete. Visualization Checkpoint II is next; the subsequent milestones below remain planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
+Milestones 0-8 and both visualization checkpoints are complete. Milestone 9 is next; the subsequent milestones below remain planned, not implemented. Models will start with clearly stated idealized assumptions before adding fidelity. Each milestone must have analytical or reference cases, tests, reproducible scenarios and documentation before integration.
 
 ## Milestone 9 - Sensor models
 
-**Status: PLANNED**
+**Status: NEXT**
 
 - Gyroscope, magnetometer and Sun sensor.
 - Ideal measurement geometry, bias, white noise, bias random walk, sampling and optional quantization/saturation.
@@ -700,11 +707,11 @@ The repository should allow a technical reviewer to inspect:
 
 # Immediate next task
 
-Visualization Checkpoint II: extend the Svelte/Three.js viewer to the completed orbital environment, before starting Milestone 9.
+Milestone 9: sensor models.
 
-1. Review the existing viewer and define how scenario selection and playback-speed controls will work with long orbital trajectories.
-2. Add the orbital position and RTN frame to the visualization, with data from the existing prescribed orbit model and a compatible scenario/telemetry representation.
-3. Add environmental measurements or torque overlays as data becomes available, validate the frame conventions and playback, and keep all physical propagation in C++.
-4. Proceed to Milestone 9: gyro, magnetometer and Sun sensor models.
+1. Define sensor measurement conventions, units, sampling times and expected noiseless behavior.
+2. Implement and validate the gyroscope model first against the propagated body-frame angular velocity.
+3. Add magnetometer measurements using the existing inertial magnetic-field model and passive attitude transformation, then a Sun sensor using a documented reference-vector model.
+4. Introduce reproducible bias/noise models and statistical tests before integrating the sensors with attitude determination and estimation.
 
 The `v0.2.0` release remains the target after environment, sensors and attitude estimation.

@@ -4,7 +4,11 @@ A C++17 spacecraft **Attitude Determination and Control System (ADCS)** simulato
 
 The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimation, actuators and control) where each subsystem is mathematically defined, implemented, independently validated and documented before being integrated.
 
-> **Status:** Milestones 0-8 and visualization checkpoint 7.5 complete. The prescribed circular orbit, RTN frame, gravity-gradient torque, idealized magnetic dipole field and magnetic torque are implemented, independently tested and coupled to attitude propagation. All thirteen CTest targets passed in the latest reported local run, including 51 environment unit tests and six integration tests. The [v0.1.0 release](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0) covers the original propagation core; the generalized torque interface and environment modules are on `main`. The offline 3D viewer has eight passing JavaScript tests and a successful production build in its latest reported local run. Next: orbital/environment visualization checkpoint, followed by sensor models (Milestone 9). See the [roadmap](docs/ROADMAP.md).
+> **Status:** Milestones 0-8 and both visualization checkpoints are complete. The prescribed orbit, RTN frame, gravity-gradient torque, idealized magnetic dipole field and magnetic torque are implemented and validated in C++. All thirteen CTest targets passed in the latest reported C++ run, including 51 environment unit tests and six environment integration tests. The [v0.1.0 release](https://github.com/almalkiyanis/spacecraft-attitude-control/releases/tag/v0.1.0) covers the original propagation core. The offline orbital viewer now provides scenario selection, spacecraft tracking and synchronized attitude telemetry; all 16 JavaScript tests passed and the production build succeeded in the latest reported local run. **Next: Milestone 9 (sensor models).** See the [roadmap](docs/ROADMAP.md).
+
+![PATATA-1 orbital replay with body and RTN axes and synchronized spacecraft telemetry](docs/figures/orbital_viewer.png)
+
+*PATATA-1 Mission Control: replay of the coupled environmental perturbations trajectory. Earth textures by Solar System Scope ([credits and license](viewer/README.md#texture-credits)).*
 
 ---
 
@@ -20,7 +24,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 - **Trajectory simulation.** A selectable Euler/RK4 simulation loop returns the initial state and every propagated state, with timestamps in seconds. Tests verify sampling, zero-step behavior and a complete forced-motion trajectory against its analytical solution.
 - **Precision-preserving CSV export.** A stable eight-column schema records time, scalar-first attitude and body-frame angular velocity. Floating-point output uses `max_digits10` and a locale-independent decimal point; tests check exact numerical round trips for representative values.
 - **Reproducible numerical experiments.** Five C++ examples, Python post-processing and versioned figures demonstrate torque-free motion, conservation drift, numerical convergence, ideal angular-rate damping, orbital-frame gravity-gradient libration and coupled three-dimensional environmental disturbances.
-- **Interactive 3D attitude replay.** Svelte and Three.js display simulated attitude and inertial/body axes using the C++ CSV output. Binary search, SLERP and linear angular-rate interpolation support real-time playback, pause/reset and time scrubbing without re-integrating dynamics in JavaScript.
+- **Interactive orbital attitude replay.** Svelte and Three.js replay four C++ trajectories with a textured Earth, prescribed circular orbit, independently toggleable body/RTN axes, spacecraft-follow camera, time scrubbing and playback speeds from ×1 to ×1000. Binary search, SLERP and linear rate interpolation synchronize the rendered attitude with the telemetry panel without re-integrating spacecraft dynamics in JavaScript.
 - **Industry-style tooling.** Eigen, CMake, GoogleTest and CTest; Vite and the native Node.js test runner for the viewer.
 
 ---
@@ -59,8 +63,8 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 7 | Generalized propagation: time- and state-dependent torques | ✅ Complete |
 | 7.5 | Early 3D attitude trajectory replay (offline) | ✅ Complete |
 | 8 | Environment: prescribed orbit, gravity gradient, magnetic field and combined torques | ✅ Complete |
-| Checkpoint II | Orbital/environment visualization extension | ⏳ Next |
-| 9 | Sensors: gyro, magnetometer and Sun sensor | ⏳ Planned |
+| Checkpoint II | Orbital/environment replay, tracking and telemetry | ✅ Complete |
+| 9 | Sensors: gyro, magnetometer and Sun sensor | ⏳ Next |
 | 10 | Attitude determination: TRIAD, Wahba and QUEST | ⏳ Planned |
 | 11 | State estimation: Kalman filtering and MEKF | ⏳ Planned |
 | 12 | Guidance and reference attitude maneuvers | ⏳ Planned |
@@ -71,7 +75,7 @@ The goal is a complete closed-loop ADCS simulation (dynamics, sensors, estimatio
 | 17 | Robustness and Monte Carlo validation | ⏳ Planned |
 | 18 | Interactive 3D simulation and final validation | ⏳ Planned |
 
-The lightweight [3D attitude replay](viewer/README.md) is implemented as checkpoint 7.5, using the existing CSV output. The next visualization checkpoint (between Milestones 8 and 9) will extend replay to orbital motion, RTN and the environmental scenarios without moving numerical truth into JavaScript. The viewer can then grow into the interactive simulator in Milestone 18. Release targets: `v0.1.0` (propagation), `v0.2.0` (determination and estimation), `v0.3.0` (guidance and control) and `v1.0.0` (integrated ADCS).
+The [3D attitude viewer](viewer/README.md) began at checkpoint 7.5 and was extended at Visualization Checkpoint II (between Milestones 8 and 9) to include prescribed orbital motion, RTN, environmental trajectories and synchronized telemetry. The eight-column CSV is unchanged; the browser reconstructs the fixed circular orbit analytically for display and does not integrate attitude dynamics. Environmental vector/torque overlays, general scenario metadata and integrated simulation remain follow-up work. Release targets: `v0.1.0` (propagation), `v0.2.0` (determination and estimation), `v0.3.0` (guidance and control) and `v1.0.0` (integrated ADCS).
 
 Milestone 3 is complete: bidirectional quaternion/rotation-matrix and quaternion/axis-angle conversions, double-cover-aware attitude comparison (`Quaternion::representsSameRotation()`), and ZYX Euler-angle conversions. Unit tests cover round trips, quaternion/matrix composition, small-angle and near-180° cases, both Euler gimbal-lock configurations, non-canonical Euler inputs and invalid inputs. See the [conventions](docs/conventions.md) for the active/passive interpretation and canonical angle ranges.
 
@@ -256,7 +260,7 @@ tests/propagation/      Integrator, convergence, simulator and CSV export tests
 tests/environment/     Orbital/environment unit and coupled integration tests
 examples/              Torque-free, convergence, damping and environmental motion scenarios
 scripts/               Python trajectory, convergence, damping and environmental analyses
-viewer/                Svelte/Three.js attitude replay and JavaScript tests
+viewer/                Svelte/Three.js orbital replay, telemetry and JavaScript tests
 docs/figures/          Versioned validation figures
 docs/conventions.md     Mathematical and physical conventions
 docs/ROADMAP.md         Milestones, validation plan and learning resources
@@ -312,21 +316,29 @@ Generated CSV trajectories (including `angular_velocity_damping.csv`, `gravity_g
 
 ## Interactive 3D attitude viewer
 
-The early visualization checkpoint replays the ideal angular-velocity damping experiment (2,001 states over 20 s) using the C++ simulator as the source of truth. The viewer shows the spacecraft and both reference frames; the camera can be orbited, and playback can be paused, restarted or scrubbed in time.
+The offline viewer replays four existing C++ trajectories: angular-velocity damping (default), torque-free RK4 motion, gravity-gradient motion and combined environmental perturbations. The non-orbital examples show attitude in place; the two orbital examples use the prescribed circular orbit (7,000 km radius, 629 km nominal altitude, approximately 97.14 min period).
+
+The PATATA-1 model includes solar panel cells, structural details, a stylized antenna and reflective thermal insulation. Spacecraft geometry and size are illustrative, not a physical realization of the simulated inertia tensor. The camera can orbit the Earth or follow the spacecraft while preserving zoom and viewing angle relative to RTN. A compact legend toggles the body and RTN frames independently. The telemetry panel displays the passive scalar-first quaternion, body angular velocity and magnitude, orbital parameters, unsigned principal RTN misalignment and relative angular velocity expressed in the body frame. Body-rate readouts use mrad/s, angles use degrees, positions use km, and periods use minutes.
 
 After building the C++ project as above, run from the repository root (Ubuntu / WSL2, with a compatible Node.js/npm installation; tested locally with Node.js 22.22.1):
 
 ```bash
 ./build/angular_velocity_damping
+./build/torque_free_motion
+./build/gravity_gradient_motion
+./build/environmental_perturbations
 mkdir -p viewer/public/data
-cp build/results/angular_velocity_damping.csv viewer/public/data/
+cp build/results/{angular_velocity_damping,torque_free_rk4,gravity_gradient_motion,environmental_perturbations}.csv viewer/public/data/
 cd viewer
 npm ci
 npm test
 npm run dev
 ```
 
-Open the local URL printed by Vite. To generate the production bundle, run `npm run build` from `viewer/`. The CSV, dependency directory and production bundle are generated locally and ignored by Git. The viewer expects the simulator's eight-column schema, unit quaternions and strictly increasing sample times beginning at zero; arbitrary CSV validation and scenario selection are later work. See the [viewer documentation](viewer/README.md) for conventions, limitations and reproducibility details.
+Open the local URL printed by Vite. Run `npm run build` from `viewer/` to generate the production bundle. Generated CSVs, dependencies and bundles are ignored by Git. The latest reported local run passed all 16 Node.js tests (eight original trajectory/attitude tests and eight new telemetry tests) and built successfully after the final layout adjustment.
+
+The viewer expects valid simulator output with strictly increasing times starting at zero, finite values and unit quaternions. Orbital constants are currently matched to the two C++ examples in the viewer rather than supplied by general scenario metadata. Field/torque overlays and closed-loop simulation are not implemented yet. See the [viewer README](viewer/README.md) for the full workflow, mathematical conventions, limitations and [texture credits](viewer/README.md#texture-credits).
+
 
 ---
 

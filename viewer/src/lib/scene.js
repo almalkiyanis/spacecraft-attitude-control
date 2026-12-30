@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /**
@@ -16,6 +17,17 @@ export function createScene(container, onFrame = () => {}) {
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+
+    const room = new RoomEnvironment();
+    const environmentMap = pmremGenerator.fromScene(room, 0.04);
+
+    scene.environment = environmentMap.texture;
+    scene.environmentIntensity = 0.8;
+
+    room.dispose();
+    pmremGenerator.dispose();
+
     container.appendChild(renderer.domElement);
 
     // Camera controls.
@@ -29,9 +41,6 @@ export function createScene(container, onFrame = () => {}) {
     sunlight.position.set(5, 3, 4);
     scene.add(sunlight);
 
-    // Inertial reference frame.
-    const axes = new THREE.AxesHelper(2);
-    scene.add(axes);
 
     function resize() {
         const width = container.clientWidth;
@@ -61,6 +70,7 @@ export function createScene(container, onFrame = () => {}) {
         controls.dispose();
         renderer.dispose();
         renderer.domElement.remove();
+        environmentMap.dispose();
     }
 
     return { scene, camera, renderer, controls, dispose };

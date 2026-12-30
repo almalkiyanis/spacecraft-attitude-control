@@ -321,6 +321,7 @@ add_test(
 add_library(sac_sensors
     src/sensors/Gyroscope.cpp
     src/sensors/Magnetometer.cpp
+    src/sensors/SunSensor.cpp
 
 )
 target_include_directories(sac_sensors PUBLIC
@@ -359,4 +360,19 @@ target_link_libraries(test_magnetometer PRIVATE
 
 add_test(
     NAME test_magnetometer COMMAND test_magnetometer
+)
+
+# --- tests: test_sun_sensor ---------------------------------------------------
+
+add_executable(test_sun_sensor
+    tests/sensors/test_sun_sensor.cpp
+)
+target_link_libraries(test_sun_sensor PRIVATE
+    sac_sensors
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(
+    NAME test_sun_sensor COMMAND test_sun_sensor
 )

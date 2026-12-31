@@ -322,6 +322,7 @@ add_library(sac_sensors
     src/sensors/Gyroscope.cpp
     src/sensors/Magnetometer.cpp
     src/sensors/SunSensor.cpp
+    src/sensors/GaussianNoise.cpp
 
 )
 target_include_directories(sac_sensors PUBLIC
@@ -375,4 +376,19 @@ target_link_libraries(test_sun_sensor PRIVATE
 
 add_test(
     NAME test_sun_sensor COMMAND test_sun_sensor
+)
+
+# --- tests: test_gaussian_noise ---------------------------------------------------
+
+add_executable(test_gaussian_noise
+    tests/sensors/test_gaussian_noise.cpp
+)
+target_link_libraries(test_gaussian_noise PRIVATE
+    sac_sensors
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(
+    NAME test_gaussian_noise COMMAND test_gaussian_noise
 )

@@ -120,7 +120,7 @@ The user also visually checked the damping, gravity-gradient and combined enviro
 
 Visualization Checkpoint II is complete for the offline replay scope. The prescribed orbital parameters are currently duplicated in the viewer to match the existing C++ examples; no general orbital metadata or extended telemetry format is implemented. The viewer does not yet show magnetic-field/gravity-gradient torque vectors, sensor readings, estimated attitude, commanded actuation or closed-loop control. Other follow-ups include robust malformed-CSV validation, a dedicated quaternion sign-equivalence interpolation test, automated UI testing and camera collision handling (the Earth can occlude the satellite or be entered while orbiting/zooming the camera). The viewer is intended for desktop use; narrower windows may require scrolling within the telemetry panel.
 
-See the [roadmap](../docs/ROADMAP.md#visualization-checkpoint-ii---orbital-and-environmental-replay).
+Milestone 9 added the separate PATATA-2 sensor simulation and Python characterization. The current viewer remains PATATA-1 truth replay; no sensor/estimated attitude channels have been added to it. See [PATATA-2 validation](../docs/VALIDATION.md#patata-2-sensor-characterization) and the [completed visualization checkpoint](../docs/MILESTONES.md#visualization-checkpoint-ii---orbital-and-environmental-replay).
 
 ## Texture credits
 

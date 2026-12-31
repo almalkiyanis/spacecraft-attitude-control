@@ -481,7 +481,7 @@ The scalar damping gain has units N m per rad/s. With constant body-frame inerti
 
 Thus damping dissipates rotational kinetic energy. Unlike torque-free motion, conservation of T is not expected. Inertial angular momentum is also not conserved under a nonzero applied net torque. For spherical inertia I_B = J Id_3, an analytical rate benchmark is omega_B(t) = omega_B(0) exp(-kt/J). For asymmetric inertia the gyroscopic term generally couples the axes, so the same scalar exponential is not an exact rate solution. The example demonstrates ideal angular-rate damping, without targeting a specific attitude or modeling actuator constraints.
 
-See the [README](../README.md#numerical-validation) for scenario parameters, results and reproduction instructions.
+See the [README](VALIDATION.md#numerical-validation) for scenario parameters, results and reproduction instructions.
 
 ## Orbital environment
 
@@ -656,7 +656,7 @@ in the reported local run. This is a dimensionless conservation residual for thi
 
 For the planar geometry only, the analysis obtains theta_B by unwrapping -2 atan2(q3, q0), then subtracts n t to compute delta. In general three-dimensional motion, that formula is not a relative attitude angle; use R_BO = R_BI R_OI^T (or the corresponding quaternion composition), together with the appropriate relative angular-rate transformation. The gravity-gradient torque plotted by the script is reconstructed from the reduced analytic expression, not exported as a separate C++ telemetry channel.
 
-See the [README](../README.md#gravity-gradient-attitude-libration) for the validation figure and reproduction instructions.
+See the [README](VALIDATION.md#gravity-gradient-attitude-libration) for the validation figure and reproduction instructions.
 
 ## Magnetic environment
 
@@ -756,7 +756,90 @@ The reported initial combined torque reconstructed independently in Python from 
 
 Zero spacecraft dipole recovers gravity-gradient motion, spherical inertia eliminates the gravity-gradient torque and recovers magnetic-only motion, and step refinement improves the integrated solution against a finer numerical reference; all three cases are covered by the combined integration tests.
 
-See the [README](../README.md#coupled-environmental-perturbations) for the plot and reproduction instructions.
+See the [validation report](VALIDATION.md#coupled-environmental-perturbations) for the plot and reproduction instructions.
+
+## Sensor models and sampling
+
+The sensor module (`sac::sensors`) separates ideal measurement geometry, stochastic error models and the assembled measurement suite. Sensors observe the propagated truth attitude/rate and the environment; sensor noise or bias never modifies the rigid-body dynamics or the environmental torques.
+
+### Frames, ideal measurements and units
+
+Use the same passive attitude q_BI and DCM R_BI as the dynamics. Let omega_B be the angular velocity of B relative to the inertial frame I expressed in B, B_I the local inertial magnetic field, and sun_I the nonzero vector from the spacecraft toward the Sun expressed in I (not the incident light propagation direction).
+
+    omega_ideal,B = omega_B
+    B_ideal,B = R_BI B_I
+    s_ideal,B = R_BI (sun_I / ||sun_I||).
+
+The output of the Sun sensor is a direction, rather than a position, distance or irradiance. Positive rescaling of sun_I leaves the ideal observation unchanged. Both q_BI and -q_BI give the same physical vector measurements. Gyroscope output is inertial-relative body rate, not the angular velocity relative to RTN.
+
+| Signal or parameter | Internal units |
+|---|---|
+| Gyro rate, bias and white-noise σ | rad/s |
+| Magnetometer field, bias and white-noise σ | T |
+| Sun direction and pre-normalization Cartesian noise σ | Dimensionless |
+| Gyro bias random-walk σ | (rad/s)/√s |
+| Magnetometer bias random-walk σ | T/√s |
+| Time and sampling interval | s |
+
+The baseline assumes the sensor axes coincide with B. The deterministic functions `gyroscopeMeasurement(omega_B, bias_B)` and `magnetometerMeasurement(B_I, q_BI, bias_B)` add their respective body-frame biases once. Their bias arguments default to zero. `sunSensorMeasurement(sun_I, q_BI)` computes a normalized ideal direction without a bias. Input components are checked for finiteness; the attitude conversion requires a unit quaternion under the existing tolerance policy. An invalid or zero Sun direction, or a non-finite stable norm, raises `std::invalid_argument`. Non-finite computed gyro and magnetometer outputs raise `std::overflow_error`.
+
+### Gaussian measurement noise
+
+For a per-axis standard-deviation vector sigma of finite, non-negative components, `sampleGaussianNoise(sigma, rng)` generates
+
+    eta = diag(sigma) z, z ~ N(0, Id_3)
+    E[eta] = 0
+    Cov(eta) = diag(sigma_x^2, sigma_y^2, sigma_z^2).
+
+The axes and successive draws are modeled as independent. sigma is a standard deviation **per measurement sample**, in the corresponding signal's units, not a noise density per √Hz and not a bias random-walk coefficient. The supplied `std::mt19937&` is advanced only for axes with nonzero sigma. An all-zero sigma gives exactly zero without advancing the generator. The function validates sigma before sampling and throws on non-finite output; an overflow after drawing can advance the standalone generator.
+
+A standard normal distribution is constructed per call and used in axis order X, Y, Z. A fixed seed and identical sequence of calls reproduce samples in the same C++ standard library environment; the standard does not specify an identical normal-distribution sampling algorithm across different implementations.
+
+### Bias random walk
+
+For current bias b at the previously sampled time and elapsed interval dt ≥ 0,
+
+    b_next = b + eta_RW
+    eta_RW = sqrt(dt) diag(sigma_RW) z
+    Cov(eta_RW) = dt diag(sigma_RW^2).
+
+Equivalently, the random-walk variance grows linearly with elapsed time, not quadratically. sigma_RW has the bias units per √s; it is distinct from the discrete measurement noise sigma. Bias is persistent and is updated only once per measurement epoch. With zero dt or all-zero sigma_RW, the bias remains unchanged and the RNG does not advance. `propagateBiasRandomWalk(bias, sigmaRW, dt, rng)` checks bias, sigmaRW and dt before handling zero dt, then checks the scaled sigma and output for overflow. A late overflow can advance the standalone RNG.
+
+### Integrated sensor suite
+
+`SensorSuiteConfig` stores the three measurement-noise vectors and the gyro/magnetometer random-walk coefficients. All sigma vectors default to zero. `SensorSuiteState` contains the two persistent body-frame biases, initially zero unless supplied by the caller. `SensorMeasurements` contains only the three measured vectors.
+
+At time t_k with dt = t_k - t_(k-1), propagate the gyro and magnetometer biases to the current measurement epoch, then sample the measurement errors:
+
+    omega_measured,B = omega_B + b_g,k + eta_g,k
+    B_measured,B = R_BI B_I + b_m,k + eta_m,k
+    u_s = s_ideal,B + eta_s,k
+    s_measured,B = u_s / ||u_s||.
+
+The Sun noise is a Cartesian perturbation before normalization, not a direct independent angular noise model. For small isotropic sigma_s, the angular RMS is approximately sqrt(2) sigma_s rad: the two components in the plane perpendicular to the Sun direction perturb the direction to first order. An exactly zero perturbed vector has no direction and raises `std::domain_error`; non-finite vectors/norms/results raise `std::overflow_error`.
+
+In `sampleSensorSuite(..., config, state, dt, rng)`, configuration and truth are read-only, while the caller supplies mutable state and generator by reference. The random-use order is gyro-bias increment, magnetometer-bias increment, gyro measurement noise, magnetometer measurement noise, Sun measurement noise. The implementation computes everything using working copies of the state and RNG and commits both copies only after all measurements are valid. If any operation throws, both caller-owned objects remain unchanged. This deliberately trades a generator copy per sample for transactional behavior.
+
+The first measurement uses dt = 0, so the initial biases do not drift but configured measurement noise may still be drawn. With default state and default config, gyro and magnetic measurements are ideal and the Sun direction is unit normalized; no random draws occur.
+
+### PATATA-2 measurement timeline and CSVs
+
+The example runs the unchanged M8 RK4 truth simulation for three prescribed circular orbital periods and samples the suite at each stored state. Sampling is performed after truth propagation, not within a torque callback or at internal RK4 stages. For the current 2,000 steps per orbit, each instrument shares the same ~2.91426 s interval; sensor schedules are not modeled independently. The initial state and all 6,000 propagated states produce 6,001 measurement records. The inertial solar direction is fixed to +X_I and always accessible; eclipse, Sun motion, field of view and occlusion are not modeled.
+
+The truth CSV (`patata2_truth.csv`) retains the existing eight-column schema. The sensor CSV (`patata2_sensors.csv`) has the following ordered columns (each vector group contains _x, _y, _z):
+
+| Field/group | Interpretation |
+|---|---|
+| `time_s` | Common measurement epoch in seconds |
+| `gyro_measured_B_*` | Gyro measurement in B, rad/s |
+| `mag_measured_B_*` | Magnetic field measurement in B, T |
+| `sun_measured_B_*` | Unit measured solar direction in B |
+| `B_I_*` | Model-derived inertial magnetic reference, T |
+| `sun_I_*` | Model-derived inertial Sun reference |
+| `gyro_bias_true_B_*` | True simulated gyro bias in B, rad/s (diagnostic only) |
+| `mag_bias_true_B_*` | True simulated magnetometer bias in B, T (diagnostic only) |
+
+Both files have matched times; measurements and references may feed future attitude determination, while true attitude, rate and biases are available only for validation. Model parameters are illustrative, not hardware calibration. The current baseline omits scale-factor and alignment errors, quantization, saturation, temperature effects, real geomagnetic/solar ephemerides, independent instrument sampling rates and sensor failures. See [sensor characterization](VALIDATION.md#patata-2-sensor-characterization) for the scenario settings and reported statistics.
 
 ## Viewer rendering and telemetry conventions
 
@@ -797,6 +880,6 @@ The relative angular velocity is
 
 The viewer applies the inverse of the active rendering quaternion q_IB to the orbital angular-velocity vector. Subtracting in B is essential; simply subtracting n from the body Z component is valid only in the special aligned planar case.
 
-The telemetry API retains SI time, rates and angles internally. The UI displays km, minutes, elapsed orbital revolutions t / T (T = 2 pi/n), mrad/s and degrees. Orbital parameters currently duplicate the two C++ example constants; they are not read from a general orbit metadata format. The telemetry is computed from interpolated simulator truth, not from a gyroscope, magnetometer, attitude estimator or flight hardware. No environmental field or torque channel is exported by the current CSV.
+The telemetry API retains SI time, rates and angles internally. The UI displays km, minutes, elapsed orbital revolutions t / T (T = 2 pi/n), mrad/s and degrees. Orbital parameters currently duplicate the two C++ example constants; they are not read from a general orbit metadata format. The telemetry is computed from interpolated simulator truth, not from a gyroscope, magnetometer, attitude estimator or flight hardware. The standard trajectory CSV does not include environmental field or torque channels. Milestone 9 exports a separate PATATA-2 sensor/reference CSV for offline Python analysis; the viewer does not read it.
 
 Eight telemetry tests exercise the analytical initial +20-degree misalignment and zero relative angular rate, synchronous alignment at quarter orbit, a tilted-body angular-rate transformation, principal angle and sign equivalence, non-orbital behavior, sample immutability and compatibility with interpolation. See [viewer validation](../viewer/README.md#validation).

@@ -424,3 +424,15 @@ target_link_libraries(test_sensor_suite PRIVATE
 add_test(
     NAME test_sensor_suite COMMAND test_sensor_suite
 )
+
+# --- examples: patata2 ------------------------------------------
+
+add_executable(patata2
+    examples/patata2.cpp
+)
+
+target_link_libraries(patata2 PRIVATE
+    sac_propagation
+    sac_environment
+    sac_sensors
+)

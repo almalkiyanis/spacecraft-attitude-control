@@ -323,6 +323,7 @@ add_library(sac_sensors
     src/sensors/Magnetometer.cpp
     src/sensors/SunSensor.cpp
     src/sensors/GaussianNoise.cpp
+    src/sensors/BiasRandomWalk.cpp
 
 )
 target_include_directories(sac_sensors PUBLIC
@@ -391,4 +392,19 @@ target_link_libraries(test_gaussian_noise PRIVATE
 
 add_test(
     NAME test_gaussian_noise COMMAND test_gaussian_noise
+)
+
+# --- tests: test_bias_random_walk ---------------------------------------------------
+
+add_executable(test_bias_random_walk
+    tests/sensors/test_bias_random_walk.cpp
+)
+target_link_libraries(test_bias_random_walk PRIVATE
+    sac_sensors
+    GTest::gtest
+    GTest::gtest_main
+)
+
+add_test(
+    NAME test_bias_random_walk COMMAND test_bias_random_walk
 )

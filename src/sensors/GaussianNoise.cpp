@@ -10,7 +10,7 @@ namespace sac::sensors {
         const Eigen::Vector3d& sigma,
         std::mt19937& rng
     ) {
-        // Sigma must have finite components.
+        // Sigma must have finite non-negative components
         if(!sigma.allFinite() || (sigma.array() < 0.0).any()) {
             throw std::invalid_argument(
                 "sampleGaussianNoise: sigma must be finite and non-negative."
